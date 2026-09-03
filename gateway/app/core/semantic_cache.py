@@ -3,12 +3,14 @@ Native HNSW Semantic Prompt Caching Engine via Redis Stack & L1 In-Memory Cache.
 Uses RediSearch Vector Indexing (C-module) with Cosine Distance Metric for sub-5ms semantic lookup.
 """
 
+import re
 import json
 import math
 import zlib
 import hashlib
 import time
 import struct
+import asyncio
 from typing import Any
 import redis.asyncio as aioredis
 from redis.commands.search.field import VectorField
@@ -23,6 +25,7 @@ logger = get_logger(__name__)
 MAX_MEMORY_CACHE_ENTRIES = 1000
 REDIS_CONNECT_COOLDOWN_SECONDS = 10.0
 VECTOR_DIMENSION = 128
+STOPWORDS = {"là", "của", "và", "các", "có", "cho", "với", "được", "trong", "để", "thì", "mà", "ở", "tại", "về", "những", "này", "bởi"}
 INDEX_NAME = "idx:semcache"
 
 
@@ -43,15 +46,16 @@ class SemanticPromptCache:
             if now - self._last_redis_fail_time < REDIS_CONNECT_COOLDOWN_SECONDS:
                 return None
             try:
+                resolved_host = "127.0.0.1" if settings.redis_host == "localhost" else settings.redis_host
                 client = aioredis.Redis(
-                    host=settings.redis_host,
+                    host=resolved_host,
                     port=settings.redis_port,
                     password=settings.redis_password,
                     decode_responses=False,
-                    socket_connect_timeout=1.5,
-                    socket_timeout=1.5,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=0.5,
                 )
-                await client.ping()
+                await asyncio.wait_for(client.ping(), timeout=0.5)
                 self.redis_client = client
                 await self._ensure_index(client)
             except Exception as e:
@@ -90,15 +94,23 @@ class SemanticPromptCache:
                 logger.debug(f"Index creation notice: {create_err}")
 
     def _simple_text_vector(self, text: str, dim: int = VECTOR_DIMENSION) -> list[float]:
-        """Generates a fast, normalized n-gram hash vector using zlib.crc32."""
+        """Generates a normalized unigram + bigram hash vector with stopword dampening."""
         vec = [0.0] * dim
-        words = text.lower().strip().split()
+        clean_text = re.sub(r"[^\w\s]", " ", text.lower(), flags=re.UNICODE)
+        words = clean_text.strip().split()
         if not words:
             return vec
 
         for word in words:
+            weight = 0.4 if word in STOPWORDS else 1.0
             idx = zlib.crc32(word.encode("utf-8")) % dim
-            vec[idx] += 1.0
+            vec[idx] += weight
+
+        for i in range(len(words) - 1):
+            bg = f"{words[i]}_{words[i+1]}"
+            weight = 0.2 if (words[i] in STOPWORDS and words[i+1] in STOPWORDS) else 0.4
+            idx = zlib.crc32(bg.encode("utf-8")) % dim
+            vec[idx] += weight
 
         norm = math.sqrt(sum(x * x for x in vec))
         if norm > 0:

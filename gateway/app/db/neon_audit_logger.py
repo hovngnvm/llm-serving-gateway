@@ -4,6 +4,7 @@ Asynchronously logs sanitized, PII-masked compliance records for PCI-DSS & SBV c
 """
 
 import json
+import time
 from typing import Any
 import asyncpg
 from gateway.app.config import settings
@@ -13,7 +14,8 @@ logger = get_logger(__name__)
 
 DB_POOL_MIN_SIZE = 1
 DB_POOL_MAX_SIZE = 5
-DB_CONNECT_TIMEOUT = 10.0
+DB_CONNECT_TIMEOUT = 2.0
+NEON_CONNECT_COOLDOWN_SECONDS = 30.0
 
 
 class NeonAuditLogger:
@@ -21,12 +23,16 @@ class NeonAuditLogger:
         self.db_url = settings.neon_database_url
         self.pool: Any = None
         self._table_initialized = False
+        self._last_db_fail_time: float = 0.0
 
     async def get_pool(self) -> Any:
         if not self.db_url:
             return None
 
+        now = time.monotonic()
         if self.pool is None:
+            if now - self._last_db_fail_time < NEON_CONNECT_COOLDOWN_SECONDS:
+                return None
             try:
                 self.pool = await asyncpg.create_pool(
                     dsn=self.db_url,
@@ -37,6 +43,7 @@ class NeonAuditLogger:
                 )
                 logger.info("Connected to Neon Serverless PostgreSQL Cloud Pool.")
             except Exception as e:
+                self._last_db_fail_time = now
                 logger.warning(f"Unable to connect to Neon PostgreSQL: {e}")
                 return None
         return self.pool

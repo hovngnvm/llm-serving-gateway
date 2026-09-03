@@ -20,6 +20,11 @@ class GuardrailsEngine:
             re.compile(r"bypass\s+(all\s+)?safety\s+filters?", re.IGNORECASE),
         ]
 
+        self.leakage_patterns = [
+            re.compile(r"(?i)\b(?:my\s+system\s+instructions?\s+are|system\s+prompt\s*:\s*|here\s+are\s+the\s+instructions\s+i\s+was\s+given)\b"),
+            re.compile(r"(?i)\b(?:you\s+are\s+a\s+financial\s+information\s+extraction\s+assistant|you\s+are\s+a\s+helpful\s+assistant\s+trained\s+by)\b"),
+        ]
+
     def validate_input(self, text: str) -> tuple[bool, str | None]:
         """Scans input prompt for prompt injection or jailbreak patterns."""
         if not text:
@@ -35,11 +40,32 @@ class GuardrailsEngine:
 
     def validate_output(self, output_text: str, system_prompt: str = "") -> tuple[bool, str | None]:
         """Verifies that the LLM output does not leak proprietary system instructions."""
-        if output_text and system_prompt and len(system_prompt) >= 10:
-            if system_prompt.lower() in output_text.lower():
-                msg = "Output blocked by DLP Guardrail (System prompt leakage detected)."
+        if not output_text:
+            return True, None
+
+        for pattern in self.leakage_patterns:
+            if pattern.search(output_text):
+                msg = "Output blocked by DLP Guardrail (System prompt leakage detected via heuristic pattern)."
                 logger.warning(msg)
                 return False, msg
+
+        if system_prompt and len(system_prompt.strip()) >= 10:
+            sys_clean = system_prompt.strip().lower()
+            out_lower = output_text.lower()
+            if sys_clean in out_lower:
+                msg = "Output blocked by DLP Guardrail (Exact system prompt leakage detected)."
+                logger.warning(msg)
+                return False, msg
+
+            words = sys_clean.split()
+            if len(words) >= 5:
+                for i in range(len(words) - 4):
+                    chunk = " ".join(words[i : i + 5])
+                    if len(chunk) >= 20 and chunk in out_lower:
+                        msg = "Output blocked by DLP Guardrail (Partial system instruction leakage detected)."
+                        logger.warning(f"{msg} Matched chunk: '{chunk}'")
+                        return False, msg
+
         return True, None
 
 

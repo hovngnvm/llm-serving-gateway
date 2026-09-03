@@ -3,6 +3,7 @@ FastAPI Security & Optimization Gateway.
 Enterprise AI Platform Entrypoint & Interactive Web Playground.
 """
 
+import copy
 import time
 import uuid
 from typing import Any
@@ -128,6 +129,8 @@ async def chat_completions(
     client_ip = http_request.client.host if http_request.client else DEFAULT_FALLBACK_IP
 
     raw_prompt = ""
+    active_user_prompt = ""
+    active_system_prompt = ""
     raw_image_b64 = ""
     masked_messages = []
     pii_mapping: dict[str, str] = {}
@@ -136,15 +139,19 @@ async def chat_completions(
     for msg in request_data.messages:
         role = msg.role
         content = msg.content
+        if role == "system" and isinstance(content, str):
+            active_system_prompt = content
         if isinstance(content, str):
             masked_text, m_map, cnt = presidio_engine.mask_text(content)
             pii_mapping.update(m_map)
             total_pii_count += cnt
             if role == "user":
                 raw_prompt += content + "\n"
+                active_user_prompt = content
             masked_messages.append({"role": role, "content": masked_text})
         elif isinstance(content, list):
             new_parts = []
+            text_parts = []
             for part in content:
                 if isinstance(part, dict) and part.get("type") == "text":
                     text_val = part.get("text", "")
@@ -152,6 +159,7 @@ async def chat_completions(
                     pii_mapping.update(m_map)
                     total_pii_count += cnt
                     raw_prompt += text_val + "\n"
+                    text_parts.append(text_val)
                     new_parts.append({"type": "text", "text": masked_text})
                 elif isinstance(part, dict) and part.get("type") == "image_url":
                     new_parts.append(part)
@@ -160,42 +168,57 @@ async def chat_completions(
                         raw_image_b64 = img_url
                 else:
                     new_parts.append(part)
+            if role == "user" and text_parts:
+                active_user_prompt = " ".join(text_parts)
             masked_messages.append({"role": role, "content": new_parts})
         else:
             masked_messages.append({"role": role, "content": str(content)})
 
     raw_prompt = raw_prompt.strip()
+    active_user_prompt = active_user_prompt.strip() or raw_prompt
 
     is_safe, violation_msg = guardrails_engine.validate_input(raw_prompt)
     if not is_safe:
         raise HTTPException(status_code=400, detail=violation_msg)
 
     route_decision = intent_router.resolve_model(
-        prompt=raw_prompt,
+        prompt=active_user_prompt,
         requested_model=request_data.model,
     )
     resolved_model = route_decision["target_model"]
     logger.info(f"Route Decision: {route_decision['reason']}")
 
-    cached_payload = await semantic_cache.get(raw_prompt)
+    cached_payload = await semantic_cache.get(active_user_prompt)
     if cached_payload and not raw_image_b64:
         execution_time_ms = (time.time() - start_time) * 1000
+        # ponytail: unmask dynamically with current session mapping; never leak previous users' PII
+        hit_response = copy.deepcopy(cached_payload)
+        hit_response["request_id"] = request_id
+        hit_response["meta"]["cached_hit"] = True
+        hit_response["meta"]["execution_time_ms"] = round(execution_time_ms, 2)
+        hit_response["meta"]["model_id"] = resolved_model
+        if "formats" in hit_response:
+            if "text_summary" in hit_response["formats"]:
+                hit_response["formats"]["text_summary"] = presidio_engine.unmask_text(
+                    hit_response["formats"]["text_summary"], pii_mapping
+                )
+            if "markdown_report" in hit_response["formats"]:
+                hit_response["formats"]["markdown_report"] = presidio_engine.unmask_text(
+                    hit_response["formats"]["markdown_report"], pii_mapping
+                )
         background_tasks.add_task(
             neon_audit_logger.log_request,
             request_id=request_id,
             client_ip=client_ip,
             masked_prompt=raw_prompt,
             model_id=resolved_model,
-            response_formats=cached_payload.get("formats", {}),
+            response_formats=hit_response.get("formats", {}),
             pii_count=total_pii_count,
             cached_hit=True,
             execution_time_ms=execution_time_ms,
             status_code=200,
         )
-        cached_payload["meta"]["cached_hit"] = True
-        cached_payload["meta"]["execution_time_ms"] = round(execution_time_ms, 2)
-        cached_payload["meta"]["model_id"] = resolved_model
-        return cached_payload
+        return hit_response
 
     redacted_image_preview = ""
     if raw_image_b64:
@@ -244,7 +267,9 @@ async def chat_completions(
             detail=f"AI Inference Engine is currently initializing or unreachable ({type(e).__name__}). Please ensure vLLM is loaded.",
         )
 
-    is_output_safe, output_violation = guardrails_engine.validate_output(raw_llm_response)
+    is_output_safe, output_violation = guardrails_engine.validate_output(
+        raw_llm_response, system_prompt=active_system_prompt
+    )
     if not is_output_safe:
         raise HTTPException(status_code=502, detail=output_violation)
 
@@ -263,12 +288,19 @@ async def chat_completions(
 
     unmasked_text = presidio_engine.unmask_text(raw_llm_response, pii_mapping)
     formats["text_summary"] = unmasked_text
+    formats["markdown_report"] = unmasked_text
+
+    if target_schema and not is_valid and validation_errors:
+        formats["validation_errors"] = validation_errors
+        response_status = "validation_warning"
+    else:
+        response_status = "success"
 
     execution_time_ms = (time.time() - start_time) * 1000
 
     response_payload = {
         "request_id": request_id,
-        "status": "success",
+        "status": response_status,
         "meta": {
             "execution_time_ms": round(execution_time_ms, 2),
             "pii_redacted_count": total_pii_count,
@@ -294,7 +326,14 @@ async def chat_completions(
     )
 
     if not raw_image_b64:
-        background_tasks.add_task(semantic_cache.set, prompt=raw_prompt, payload=response_payload)
+        # ponytail: cache invariant masked representation to prevent cross-session PII leakage
+        cacheable_payload = copy.deepcopy(response_payload)
+        if "formats" in cacheable_payload:
+            if "text_summary" in cacheable_payload["formats"]:
+                cacheable_payload["formats"]["text_summary"] = raw_llm_response
+            if "markdown_report" in cacheable_payload["formats"]:
+                cacheable_payload["formats"]["markdown_report"] = raw_llm_response
+        background_tasks.add_task(semantic_cache.set, prompt=active_user_prompt, payload=cacheable_payload)
 
     return response_payload
 
