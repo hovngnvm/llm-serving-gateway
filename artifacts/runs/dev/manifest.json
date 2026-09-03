@@ -2,9 +2,9 @@
   "manifest_schema": "gateway-manifest-v1",
   "manifest_version": "1.0.0",
   "pipeline_name": "financial_transaction_extraction",
-  "created_at_utc": "2026-09-03T15:28:44Z",
+  "created_at_utc": "2026-09-12T09:33:02Z",
   "lineage": {
-    "git_commit_sha": "f2fce95032a71c462c276bab26dd2d1b4d281c13",
+    "git_commit_sha": "3e014f6a35004601f7515e1ea2b73bc33238ae3e",
     "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
     "dataset_sha256": "UNKNOWN",
     "dataset_sample_counts": {
