@@ -102,6 +102,96 @@ class TestGatewayE2EPipeline(unittest.TestCase):
         self.assertIn("schema_validations", health_data)
         self.assertIn("json_auto_repairs", health_data)
 
+    def test_cross_session_pii_cache_isolation(self) -> None:
+        headers = {"X-API-Key": settings.gateway_api_key}
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "Xác nhận chuyển tiền tài khoản <BANK_ACCOUNT_1> số tiền 1000000 VND."
+                    }
+                }
+            ]
+        }
+
+        # Session A with Client A PII
+        payload_a = {
+            "messages": [
+                {"role": "user", "content": "Chuyển tiền số tk 111122223333 số tiền 1000000 VND"}
+            ]
+        }
+        with patch.object(httpx.AsyncClient, "post", return_value=mock_resp):
+            resp_a = self.client.post("/v1/chat/completions", json=payload_a, headers=headers)
+        self.assertEqual(resp_a.status_code, 200)
+        text_a = resp_a.json()["formats"]["text_summary"]
+        self.assertIn("111122223333", text_a, "Client A should receive their own unmasked account")
+
+        # Session B with Client B PII querying the exact same intent
+        payload_b = {
+            "messages": [
+                {"role": "user", "content": "Chuyển tiền số tk 999988887777 số tiền 1000000 VND"}
+            ]
+        }
+        with patch.object(httpx.AsyncClient, "post", return_value=mock_resp):
+            resp_b = self.client.post("/v1/chat/completions", json=payload_b, headers=headers)
+        self.assertEqual(resp_b.status_code, 200)
+        text_b = resp_b.json()["formats"]["text_summary"]
+
+        # Critical Privacy Check: Client B must NEVER see Client A's bank account number!
+        self.assertNotIn("111122223333", text_b, "CRITICAL: Client B must not receive Client A's unmasked PII from cache!")
+
+    def test_multi_turn_intent_routing_isolation(self) -> None:
+        headers = {"X-API-Key": settings.gateway_api_key}
+        # Multi-turn where Turn 1 is financial, Turn 2 is general greeting/weather
+        payload = {
+            "messages": [
+                {"role": "user", "content": "Kiểm tra chuyển tiền số tài khoản 123456789"},
+                {"role": "assistant", "content": "Đã nhận yêu cầu."},
+                {"role": "user", "content": "Xin chào, hôm nay thời tiết thế nào?"}
+            ]
+        }
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "choices": [{"message": {"content": "Hôm nay trời nắng đẹp."}}]
+        }
+        with patch.object(httpx.AsyncClient, "post", return_value=mock_resp):
+            resp = self.client.post("/v1/chat/completions", json=payload, headers=headers)
+        self.assertEqual(resp.status_code, 200)
+        model_used = resp.json()["meta"]["model_id"]
+        # Must NOT be routed to financial_adapter because active turn is weather/greeting
+        self.assertEqual(model_used, settings.vllm_model_name, "Active query must determine routing, not historical turns")
+
+    def test_e2e_financial_math_imbalance_warning(self) -> None:
+        headers = {"X-API-Key": settings.gateway_api_key}
+        payload = {
+            "model": "financial_adapter",
+            "messages": [
+                {"role": "user", "content": "Trích xuất giao dịch chuyển khoản STK 123456789"}
+            ]
+        }
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": '```json\n{"transaction_type": "TRANSFER", "subtotal": 100.0, "tax": 10.0, "total": 200.0}\n```'
+                    }
+                }
+            ]
+        }
+        with patch.object(httpx.AsyncClient, "post", return_value=mock_resp):
+            resp = self.client.post("/v1/chat/completions", json=payload, headers=headers)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["status"], "validation_warning")
+        self.assertFalse(data["meta"]["schema_validated"])
+        self.assertIn("validation_errors", data["formats"])
+        self.assertTrue(any("Arithmetic imbalance" in err for err in data["formats"]["validation_errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

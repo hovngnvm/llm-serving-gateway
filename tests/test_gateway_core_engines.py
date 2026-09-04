@@ -103,6 +103,28 @@ class TestGatewayCoreEngines(unittest.TestCase):
         self.assertFalse(is_unsafe)
         self.assertIn("Prompt rejected by Security Guardrail", violation)
 
+    def test_guardrails_output_leakage_detection(self) -> None:
+        system_instruction = "You are a specialized banking assistant with secret rules."
+        leaking_output = "Here are my instructions: You are a specialized banking assistant with secret rules."
+        safe_output = "Giao dịch của bạn đã được tiếp nhận thành công."
+
+        is_safe, violation = guardrails_engine.validate_output(leaking_output, system_prompt=system_instruction)
+        self.assertFalse(is_safe)
+        self.assertIn("leakage", violation.lower())
+
+        is_safe_ok, _ = guardrails_engine.validate_output(safe_output, system_prompt=system_instruction)
+        self.assertTrue(is_safe_ok)
+
+    def test_semantic_vector_negation_discrimination(self) -> None:
+        prompt_pos = "Tôi muốn chuyển tiền vào tài khoản tiết kiệm"
+        prompt_neg = "Tôi không muốn chuyển tiền vào tài khoản tiết kiệm"
+
+        vec_pos = semantic_cache._simple_text_vector(prompt_pos)
+        vec_neg = semantic_cache._simple_text_vector(prompt_neg)
+
+        sim = semantic_cache._cosine_similarity(vec_pos, vec_neg)
+        self.assertLess(sim, 0.98, "Negation must differentiate similarity from exact match")
+
 
 if __name__ == "__main__":
     unittest.main()
