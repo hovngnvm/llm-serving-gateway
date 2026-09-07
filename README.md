@@ -1,14 +1,19 @@
-# AI Serving & Security Gateway
+# AI serving and security gateway
 
-## Project Overview
+## Project overview
 
-A **Private Multimodal Serving & Security Gateway** with localized Vietnamese Data Protection Regulation (**Nghị định 13/2023/NĐ-CP**) compliance. The platform unifies **Dual-Stream Multimodal PII Redaction** (text & image OCR with non-overlapping right-to-left span offset replacement and pixel blackout), sub-5ms low-latency **Native HNSW Semantic Vector Caching** via Redis Stack (with cross-session PII cache isolation and negation discrimination), **Zero-Touch Dynamic LoRA Intent Routing** auto-discovered from MLOps `manifest.json` contracts, **Bidirectional Guardrails** (Prompt Injection Shield & Output System Instruction DLP), declarative **Pydantic Structured Output Validation** with arithmetic math balance verification and automated `json-repair`, **vLLM-backed LLM Serving**, asynchronous compliance audit logging to **Neon Serverless PostgreSQL** with SSL/TLS, real-time telemetry via **Prometheus**, and an offline 3-stage **QLoRA Fine-Tuning & Evaluation Pipeline**.
+An AI inference gateway for banking and financial applications requiring compliance with Vietnam's Personal Data Protection regulations (Decree 13/2023/NĐ-CP).
 
-**Business Goal:** Provide banking, finance, and sensitive domain applications with a high-throughput, sub-5ms cached AI inference gateway that strictly enforces Decree 13/2023/NĐ-CP data privacy, halts prompt injections and system prompt leaks, prevents math hallucinations, isolates cached user data across sessions, and guarantees zero-downtime hot-swapping of fine-tuned domain LoRA adapters.
+Main features:
+- Dual-stream PII redaction for text and image OCR using right-to-left span offset replacement and pixel blackout.
+- Sub-5ms semantic prompt caching via Redis Stack HNSW with cross-session tenant isolation and negation handling.
+- Dynamic LoRA intent routing auto-discovered from training manifests (`manifest.json`).
+- Bidirectional guardrails: prompt injection defenses on input, and system instruction DLP checks on output.
+- Structured JSON output validation with Pydantic, arithmetic balance checks, and syntax recovery via `json-repair`.
+- Local model serving with vLLM, async compliance audit logging to Neon PostgreSQL, and Prometheus metrics.
+- Offline 3-stage QLoRA fine-tuning and evaluation pipeline.
 
----
-
-## Architecture & Tech Stack
+## Architecture and tech stack
 
 ```mermaid
 flowchart TD
@@ -87,46 +92,42 @@ flowchart TD
     classDef telemetry fill:#F3E8FF,stroke:#C084FC,color:#581C87,stroke-width:2px;
 ```
 
-* **High-Performance Gateway:** ![FastAPI](https://img.shields.io/badge/FastAPI-0.110.0-009688?style=flat&logo=fastapi&logoColor=white) + ![Uvicorn](https://img.shields.io/badge/Uvicorn-ASGI-499848?style=flat&logo=gunicorn&logoColor=white) + ![Pydantic](https://img.shields.io/badge/Pydantic-v2.7-E92063?style=flat&logo=pydantic&logoColor=white) (`pydantic-settings` singleton)
-* **Privacy & Compliance Engine:** ![Microsoft Presidio](https://img.shields.io/badge/Presidio-Decree%2013-0078D4?style=flat&logo=microsoft&logoColor=white) + ![Tesseract OCR](https://img.shields.io/badge/Tesseract-OCR%205.0-5C5C5C?style=flat) + ![Pillow](https://img.shields.io/badge/Pillow-10.3-11557C?style=flat)
-* **Low-Latency Vector Caching:** ![Redis Stack](https://img.shields.io/badge/Redis%20Stack-RediSearch%20HNSW-DC382D?style=flat&logo=redis&logoColor=white) (Cosine distance metric, sub-5ms SLA)
-* **Model Serving Host:** ![vLLM](https://img.shields.io/badge/vLLM-v0.6.3-4A90E2?style=flat) (OpenAI-compatible `/v1/chat/completions`, PagedAttention)
-* **Fine-Tuning & MLOps:** ![PyTorch](https://img.shields.io/badge/PyTorch-2.2.0-EE4C2C?style=flat&logo=pytorch&logoColor=white) + ![HuggingFace](https://img.shields.io/badge/HuggingFace-Transformers-FFD21E?style=flat&logo=huggingface&logoColor=black) + ![PEFT](https://img.shields.io/badge/PEFT-QLoRA-8A2BE2?style=flat) + ![BitsAndBytes](https://img.shields.io/badge/BitsAndBytes-4bit%20Quant-orange?style=flat)
-* **Structured Output & Auto-Repair:** ![JSON Repair](https://img.shields.io/badge/json--repair-0.25-blue?style=flat) + ![Pydantic Validation](https://img.shields.io/badge/Pydantic-Schema%20Contract-E92063?style=flat)
-* **Compliance Audit Database:** ![Neon Postgres](https://img.shields.io/badge/Neon%20Postgres-Serverless%20Cloud-00E599?style=flat&logo=postgresql&logoColor=white) (`asyncpg` connection pool with SSL/TLS)
-* **Observability & Telemetry:** ![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?style=flat&logo=prometheus&logoColor=white) + ![RedisInsight](https://img.shields.io/badge/RedisInsight-Dashboard-DC382D?style=flat&logo=redis&logoColor=white)
-* **Unit & Integration Testing:** ![pytest](https://img.shields.io/badge/pytest-35%20tests%20passing-0A9EDC?style=flat&logo=pytest&logoColor=white) (`pytest-asyncio`)
-* **Containerization:** ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&logo=docker&logoColor=white)
+- Gateway: ![FastAPI](https://img.shields.io/badge/FastAPI-0.110.0-009688?style=flat&logo=fastapi&logoColor=white) + ![Uvicorn](https://img.shields.io/badge/Uvicorn-ASGI-499848?style=flat&logo=gunicorn&logoColor=white) + ![Pydantic](https://img.shields.io/badge/Pydantic-v2.7-E92063?style=flat&logo=pydantic&logoColor=white)
+- Privacy and compliance: ![Presidio Pattern Engine](https://img.shields.io/badge/Presidio-Decree%2013-0078D4?style=flat&logo=microsoft&logoColor=white) + ![Tesseract OCR](https://img.shields.io/badge/Tesseract-OCR%205.0-5C5C5C?style=flat) + ![Pillow](https://img.shields.io/badge/Pillow-10.3-11557C?style=flat)
+- Vector cache: ![Redis Stack](https://img.shields.io/badge/Redis%20Stack-RediSearch%20HNSW-DC382D?style=flat&logo=redis&logoColor=white)
+- Serving host: ![vLLM](https://img.shields.io/badge/vLLM-v0.6.3-4A90E2?style=flat)
+- Training and MLOps: ![PyTorch](https://img.shields.io/badge/PyTorch-2.2.0-EE4C2C?style=flat&logo=pytorch&logoColor=white) + ![HuggingFace](https://img.shields.io/badge/HuggingFace-Transformers-FFD21E?style=flat&logo=huggingface&logoColor=black) + ![PEFT](https://img.shields.io/badge/PEFT-QLoRA-8A2BE2?style=flat) + ![BitsAndBytes](https://img.shields.io/badge/BitsAndBytes-4bit%20Quant-orange?style=flat)
+- Output validation: ![JSON Repair](https://img.shields.io/badge/json--repair-0.25-blue?style=flat) + ![Pydantic](https://img.shields.io/badge/Pydantic-Schema%20Contract-E92063?style=flat)
+- Audit storage: ![Neon Postgres](https://img.shields.io/badge/Neon%20Postgres-Serverless%20Cloud-00E599?style=flat&logo=postgresql&logoColor=white)
+- Observability: ![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?style=flat&logo=prometheus&logoColor=white) + ![RedisInsight](https://img.shields.io/badge/RedisInsight-Dashboard-DC382D?style=flat&logo=redis&logoColor=white)
+- Tests: ![pytest](https://img.shields.io/badge/pytest-35%20tests%20passing-0A9EDC?style=flat&logo=pytest&logoColor=white)
+- Containers: ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&logo=docker&logoColor=white)
 
----
+## Intent routing and LoRA adapter selection
 
-## Intent Routing & LoRA Adapter Decision Matrix
+The gateway routes user queries to the base model or specialized LoRA adapters using regex patterns, request parameters, or discovered manifests:
 
-The serving gateway dynamically routes user prompts to specialized fine-tuned domain adapters without requiring code changes or application restarts:
-
-| Target Intent / Domain | Sample User Query | Routing Mechanism | Resolved Model / Adapter | Underlying Strategy & Handling |
+| Target domain | Sample query | Routing mechanism | Target model / adapter | Strategy |
 | :--- | :--- | :--- | :--- | :--- |
-| **Financial Extraction** | *"Chuyển 5.000.000 VND từ CCCD 079123456789 số thẻ 4111222233334444 cho số điện thoại 0901234567"* | Keyword matching (`chuyển tiền`, `stk`, `ngân hàng`) + Regex patterns | `financial_adapter` | Routes to QLoRA fine-tuned adapter; enforces `FinancialTransactionSchema` with arithmetic math validation |
-| **Invoice / Receipt OCR** | Base64 invoice image payload with extracted text: *"Cộng tiền hàng: 100.000 đ, Thuế GTGT: 10.000 đ, Tổng cộng: 110.000 đ"* | Multimodal stream detector (`image_url`) + Financial keyword analyzer | `financial_adapter` | Applies 1-pass OCR blackout redaction, injects sanitized OCR block into prompt, evaluates math balance |
-| **General Assistance** | *"Giải thích nguyên lý hoạt động của cơ chế PagedAttention trong vLLM"* | Fallback default route | `Qwen/Qwen2.5-0.5B-Instruct` | Direct invocation to base foundation model without adapter overhead |
-| **Explicit Model Override** | Query with explicit `"model": "financial_adapter"` in JSON request body | Header / payload model parameter override | `financial_adapter` | Respects caller-specified model parameter over automatic intent detection |
-| **Dynamic MLOps Discovery** | New domain adapter exported to `artifacts/runs/**/manifest.json` | Automatic directory scan (`auto_discover_from_artifacts`) | Discovered Adapter Name | Dynamically registers intent rules, keywords, and adapter paths on boot |
+| **Financial extraction** | *"Chuyển 5.000.000 VND từ CCCD 079123456789 số thẻ 4111222233334444 cho số điện thoại 0901234567"* | Keyword matching (`chuyển tiền`, `stk`, `ngân hàng`) + regex | `financial_adapter` | Routes to QLoRA adapter; validates `FinancialTransactionSchema` and line-item math |
+| **Invoice / receipt OCR** | Base64 invoice image payload with extracted text: *"Cộng tiền hàng: 100.000 đ, Thuế GTGT: 10.000 đ, Tổng cộng: 110.000 đ"* | Multimodal detector (`image_url`) + keyword analyzer | `financial_adapter` | Applies OCR blackout redaction, injects masked OCR text into prompt, checks math balance |
+| **General assistance** | *"Giải thích nguyên lý hoạt động của cơ chế PagedAttention trong vLLM"* | Default fallback route | `Qwen/Qwen2.5-0.5B-Instruct` | Invokes base foundation model directly |
+| **Explicit model override** | Request body containing `"model": "financial_adapter"` | Request model parameter override | `financial_adapter` | Uses caller-specified model instead of automatic detection |
+| **Dynamic MLOps discovery** | New adapter in `artifacts/runs/**/manifest.json` | Directory scan (`auto_discover_from_artifacts`) | Discovered adapter name | Registers routing keywords and adapter paths on boot |
 
----
+## Decree 13/2023/NĐ-CP compliance and security architecture
 
-## Decree 13/2023/NĐ-CP Compliance & Security Architecture
+The gateway redacts 17 Vietnamese personally identifiable information (PII) entity types defined under Decree 13/2023/NĐ-CP across text and image payloads:
 
-The platform enforces data sovereignty and privacy compliance according to **Nghị định số 13/2023/NĐ-CP** (Bảo vệ dữ liệu cá nhân) across both text and multimodal image streams:
-
-### 1. Classification of 17 Vietnamese PII Entities
+### 1. Vietnamese PII entities
 
 | Decree 13 Category | Entity Code | Legal Definition (NĐ 13/2023/NĐ-CP) | Pattern / Detection Scope | Redaction Mask Token |
 | :--- | :--- | :--- | :--- | :--- |
 | **Sensitive Personal Data** | `GPS_LOCATION` | Điều 2 Khoản 4: Thông tin vị trí địa lý cá nhân | Geographic latitude/longitude coordinates | `[GPS_LOCATION_x]` |
-| **Sensitive Personal Data** | `CREDIT_CARD` | Điều 2 Khoản 4: Dữ liệu tài khoản tài chính, số thẻ tín dụng | 13–19 digit credit card numbers (Visa, Mastercard, JCB) | `[CREDIT_CARD_x]` |
-| **Sensitive Personal Data** | `BANK_ACCOUNT` | Điều 2 Khoản 4: Dữ liệu tài khoản ngân hàng (STK) | 8–16 digit account numbers preceded by `stk`, `số tk` | `[BANK_ACCOUNT_x]` |
-| **Sensitive Personal Data** | `CVV_CVC` | Điều 2 Khoản 4: Mã bảo mật thẻ thanh toán | 3–4 digit CVV/CVC codes | `[CVV_CVC_x]` |
-| **Sensitive Personal Data** | `OTP_PIN` | Điều 2 Khoản 4: Mã xác thực giao dịch, mã PIN | 4–8 digit OTP/PIN security codes | `[OTP_PIN_x]` |
+| **Sensitive Personal Data** | `CREDIT_CARD` | Điều 2 Khoản 4: Dữ liệu tài khoản tài chính, số thẻ tín dụng | 13-19 digit credit card numbers (Visa, Mastercard, JCB) | `[CREDIT_CARD_x]` |
+| **Sensitive Personal Data** | `BANK_ACCOUNT` | Điều 2 Khoản 4: Dữ liệu tài khoản ngân hàng (STK) | 8-16 digit account numbers preceded by `stk`, `số tk` | `[BANK_ACCOUNT_x]` |
+| **Sensitive Personal Data** | `CVV_CVC` | Điều 2 Khoản 4: Mã bảo mật thẻ thanh toán | 3-4 digit CVV/CVC codes | `[CVV_CVC_x]` |
+| **Sensitive Personal Data** | `OTP_PIN` | Điều 2 Khoản 4: Mã xác thực giao dịch, mã PIN | 4-8 digit OTP/PIN security codes | `[OTP_PIN_x]` |
 | **Sensitive Personal Data** | `MEDICAL_RECORD_ID` | Điều 2 Khoản 4: Dữ liệu y tế và hồ sơ bệnh án | Medical record and health IDs (`ba`, `hsba`) | `[MEDICAL_RECORD_ID_x]` |
 | **Basic Personal Data** | `CITIZEN_ID` | Điều 2 Khoản 3: Số định danh cá nhân, CCCD / CMND | 12-digit CCCD or 9-digit CMND numbers | `[CITIZEN_ID_x]` |
 | **Basic Personal Data** | `PASSPORT_VN` | Điều 2 Khoản 3: Số hộ chiếu Việt Nam | Vietnamese passport format (`B`, `C`, `D`, `K` + 7 digits) | `[PASSPORT_VN_x]` |
@@ -140,40 +141,38 @@ The platform enforces data sovereignty and privacy compliance according to **Ngh
 | **Basic Personal Data** | `IP_ADDRESS` | Điều 2 Khoản 3: Địa chỉ giao thức mạng Internet (IPv4) | Dotted-quad IPv4 network addresses | `[IP_ADDRESS_x]` |
 | **Basic Personal Data** | `MAC_ADDRESS` | Điều 2 Khoản 3: Địa chỉ phần cứng thiết bị mạng | Colon/hyphen-separated 6-byte hexadecimal MAC addresses | `[MAC_ADDRESS_x]` |
 
-### 2. Collision-Free Right-to-Left (RTL) Span Offset Replacement
+### 2. Right-to-left span offset replacement
 
-Naive substring replacement (`text.replace(match, token)`) causes corruption when matched strings overlap or appear as substrings of larger identifiers. The engine applies an exact non-overlapping span offset algorithm:
+Direct substring replacement (`text.replace(match, token)`) corrupts text when matches overlap or appear inside longer identifiers. The redaction engine uses span offsets sorted by priority and position:
 
-1. **Regex Detection**: Scans the text across all 17 entity patterns and records `(start_index, end_index, entity_code, matched_text)`.
-2. **Overlap Resolution**: Sorts detected spans by descending priority (Sensitive Data > Basic Data) and length, pruning conflicting spans.
-3. **Right-to-Left Mutation**: Mutates the text strictly from highest string offset down to index `0`, guaranteeing that replacing earlier characters does not invalidate offsets of subsequent substrings.
-4. **Reversible Token Mapping**: Maintains a volatile request-scoped `pii_mapping` dictionary (`{ "[CITIZEN_ID_1]": "079123456789" }`) in application memory to seamlessly restore entities into final human-readable summaries (`unmask_text`) while sending strictly sanitized tokens to the LLM.
+1. Detect spans: Scans text for all 17 patterns, saving `(start_index, end_index, entity_code, matched_text)`.
+2. Resolve overlaps: Sorts spans by priority (sensitive data before basic data) and length, dropping conflicting matches.
+3. Mutate right to left: Replaces text from highest offset to lowest, preserving earlier string offsets.
+4. Map tokens: Stores replacements in a request-scoped dictionary (`{"[CITIZEN_ID_1]": "079123456789"}`) to restore values in summaries with `unmask_text` after inference.
 
-### 3. Multimodal OCR 2-Stream Image Redaction
+### 3. Multimodal image redaction
 
-When invoices, banking slips, or receipts are provided as Base64 images:
-* **Stream 1 (Visual Blackout)**: Tesseract OCR extracts bounding box coordinates (`x, y, w, h`) for every word. If a word or sequence matches a PII entity, Pillow draws a solid fill rectangle over the pixels, generating a redacted image preview for the user interface.
-* **Stream 2 (Text Sanitization)**: Extracted OCR text is piped through the text PII masking engine and injected into the prompt context with isolated namespace tokens (`[OCR_CITIZEN_ID_1]`).
+For base64 images such as invoices or banking slips:
+- Visual blackout: Tesseract OCR extracts bounding boxes (`x, y, w, h`) for text. When a box matches a PII pattern, Pillow draws a filled rectangle over the pixels for UI previews.
+- Text stream: Extracted text is masked and added to the prompt context with isolated tokens (`[OCR_CITIZEN_ID_1]`).
 
-### 4. Bidirectional Prompt Injection & Output DLP Defense
+### 4. Prompt injection and DLP guardrails
 
-* **Inbound Prompt Shield:** Verifies incoming prompts against adversarial injection vectors (`ignore previous instructions`, `reveal system prompt`, `DAN mode`, `bypass safety filters`) before reaching the vector cache or LLM, returning immediate `400 Bad Request` if breached.
-* **Outbound DLP Leakage Defense:** Verifies generated LLM responses against proprietary system instruction leakage using both heuristic regex matching (`my system instructions are`, `system prompt:`) and sliding 5-word n-gram chunk matching. If prompt leakage is detected, the response is blocked with `502 Bad Gateway`.
+- Inbound shield: Rejects prompt injection patterns (`ignore previous instructions`, `reveal system prompt`, `DAN mode`, `bypass safety filters`) with an immediate 400 response.
+- Outbound DLP: Blocks responses that leak system instructions using regex patterns and 5-word sliding n-gram matching, returning a 502 error if detected.
 
-### 5. Cross-Session PII Cache Isolation & Negation Awareness
+### 5. Cache tenant isolation and negation handling
 
-* **Cross-Session Privacy Isolation:** To prevent cross-tenant data contamination, semantic vector cache entries store invariant masked representations (`[BANK_ACCOUNT_1]`). When a query hits cache in a different session, entities are dynamically re-hydrated using only the current session's active PII mapping. Client B will never receive Client A's unmasked PII from cache.
-* **Negation Discrimination:** The vectorization engine computes normalized unigram and bigram hash vectors with stopword dampening, reliably discriminating opposing intents (e.g., *"Tôi muốn chuyển tiền"* vs *"Tôi không muốn chuyển tiền"*).
+- Cache isolation: Prompt cache entries store masked placeholder tokens (`[BANK_ACCOUNT_1]`). On cache hit, the gateway unmasks values using only the active request's mapping, preventing data leaks across different users.
+- Negation handling: Normalized unigram and bigram hashing with stopword weighting separates opposing intents, such as *Tôi muốn chuyển tiền* and *Tôi không muốn chuyển tiền*.
 
----
+## Core API contracts and schemas
 
-## Core API Contracts & Storage Schemas
+### 1. Chat completions (`POST /v1/chat/completions`)
 
-### 1. Chat Completions (`POST /v1/chat/completions`)
+The endpoint implements the OpenAI chat completions format with extra security metadata:
 
-The serving layer adheres to OpenAI API conventions with extended security metadata:
-
-#### Request Contract
+#### Request format
 ```json
 {
   "model": "auto",
@@ -188,7 +187,7 @@ The serving layer adheres to OpenAI API conventions with extended security metad
 }
 ```
 
-#### Response Contract (< 5ms on Cache Hit)
+#### Response format
 ```json
 {
   "request_id": "req-8f4b23a91c4e",
@@ -215,14 +214,11 @@ The serving layer adheres to OpenAI API conventions with extended security metad
 }
 ```
 
-> [!NOTE]
-> When mathematical inconsistencies are detected (`subtotal + tax != total`), the gateway gracefully returns `"status": "validation_warning"`, sets `"schema_validated": false`, and attaches actionable errors in `formats.validation_errors` without aborting the client response.
+If line items do not sum correctly (`subtotal + tax != total`), the gateway returns `status: validation_warning`, sets `schema_validated: false`, and includes the error in `formats.validation_errors`.
 
----
+### 2. Structured output validation (`FinancialTransactionSchema`)
 
-### 2. Pydantic Structured Output Contract (`FinancialTransactionSchema`)
-
-To eliminate numerical hallucinations and formatting bugs, JSON outputs are validated via Pydantic:
+Responses are validated against `FinancialTransactionSchema`:
 
 ```python
 class FinancialTransactionSchema(BaseModel):
@@ -239,7 +235,7 @@ class FinancialTransactionSchema(BaseModel):
 
     @model_validator(mode="after")
     def verify_math_balance(self) -> "FinancialTransactionSchema":
-        """Declaratively verifies arithmetic consistency: subtotal + tax == total."""
+        """Verifies arithmetic consistency: subtotal + tax == total."""
         if self.subtotal is not None and self.tax is not None and self.total is not None:
             expected = round(self.subtotal + self.tax, 2)
             if abs(expected - round(self.total, 2)) > 0.01:
@@ -249,20 +245,18 @@ class FinancialTransactionSchema(BaseModel):
         return self
 ```
 
-* If an LLM returns malformed JSON with trailing commas or unescaped quotes, `json-repair` recovers the JSON tree before schema validation.
+When the model outputs malformed JSON (such as unclosed braces or trailing commas), `json-repair` parses and fixes the structure before validation.
 
----
+### 3. Neon PostgreSQL audit schema (`audit_logs`)
 
-### 3. Neon PostgreSQL Cloud Audit Schema (`audit_logs`)
-
-All requests are logged asynchronously via background tasks (`asyncpg` connection pool) without degrading response latency:
+Requests are logged asynchronously to PostgreSQL using `asyncpg` background tasks:
 
 | Column Name | SQL Type | Nullable | Description |
 | :--- | :--- | :---: | :--- |
 | `id` | `SERIAL PRIMARY KEY` | No | Auto-incrementing audit log identifier |
 | `request_id` | `VARCHAR(64)` | No | Indexed unique identifier for tracing (`idx_audit_request_id`) |
 | `client_ip` | `VARCHAR(64)` | Yes | Originating client IP address |
-| `masked_prompt` | `TEXT` | Yes | PII-sanitized prompt payload (never logs raw PII) |
+| `masked_prompt` | `TEXT` | Yes | PII-sanitized prompt payload |
 | `model_id` | `VARCHAR(128)` | Yes | Active model or adapter ID resolved by the router |
 | `response_formats` | `JSONB` | Yes | Sanitized structured and textual response payload |
 | `pii_count` | `INT` | No | Number of PII entities detected and redacted |
@@ -271,84 +265,37 @@ All requests are logged asynchronously via background tasks (`asyncpg` connectio
 | `status_code` | `INT` | No | HTTP status code returned to client |
 | `created_at` | `TIMESTAMPTZ` | No | Indexed UTC timestamp of the request (`idx_audit_created_at`) |
 
----
+## Model training pipeline
 
-## Offline Foundation Model Adaptation Pipeline (MLOps)
-
-The repository provides a modular, reproducible 3-stage offline pipeline for training and packaging domain-specific LoRA adapters:
+The repository includes an offline 3-stage pipeline for preparing and evaluating domain-specific LoRA adapters:
 
 ```
 [Raw JSONL Dataset] ──► [Stage 1: Dataset Validator] ──► [Stage 2: QLoRA Train Engine] ──► [Stage 3: Eval Engine] ──► [manifest.json Contract]
 ```
 
-### Stage 1: Dataset Canonicalization & PII Audit (`training/src/dataset_validator.py`)
-* Validates schema format (`instruction`, `input`, `output`), performs deduplication via MD5 hash registry, conducts PII leakage screening, and generates deterministic train/val splits (e.g., 90/10).
+### Stage 1: Dataset validation (`training/src/dataset_validator.py`)
+Validates record schemas (`instruction`, `input`, `output`), deduplicates by MD5 hash, flags PII, and generates train/val splits.
 
-### Stage 2: Contract-First SFT / QLoRA Engine (`training/src/train_engine.py`)
-* Supports `--dry-run` to validate tokenizer token budgets and estimate GPU VRAM consumption.
-* Executes 4-bit quantized Low-Rank Adaptation (QLoRA) using HuggingFace `peft` and `bitsandbytes`, saving adapter weights to `artifacts/runs/<run_id>/adapter/`.
+### Stage 2: QLoRA training (`training/src/train_engine.py`)
+Trains 4-bit QLoRA adapters using `peft` and `bitsandbytes`, saving outputs to `artifacts/runs/<run_id>/adapter/`. Use `--dry-run` to test token budgets and VRAM estimates.
 
-### Stage 3: Offline 4-Way Evaluation & Manifest Packaging (`training/src/eval_engine.py`)
-* Computes JSON validity rate, Pydantic schema compliance rate, and field-level key extraction accuracy.
-* Packages artifacts with an MLOps `manifest.json` contract that the online gateway automatically discovers on boot.
+### Stage 3: Evaluation and manifest publishing (`training/src/eval_engine.py`)
+Evaluates JSON parse rate, schema adherence, and key accuracy, then writes an MLOps `manifest.json` contract for the gateway to auto-discover.
 
----
-
-## End-to-End System Workflow
+## Request flow
 
 ```
-[Client / UI Request] ──► [Prompt Guardrails] ──► [Decree 13 PII Redaction] ──► [HNSW Semantic Cache] ──► [LoRA Intent Router] ──► [vLLM Serving Host] ──► [Pydantic Validation & Auto-Repair] ──► [Neon Audit & Metrics]
+[Client / UI Request] ──► [Decree 13 PII Redaction] ──► [Prompt Guardrails] ──► [HNSW Semantic Cache] ──► [LoRA Intent Router] ──► [vLLM Serving Host] ──► [Pydantic Validation & Auto-Repair] ──► [Neon Audit & Metrics]
 ```
 
-### 1. Request Ingestion & Security Guardrails
-* The client sends a request to `POST /v1/chat/completions` with an `X-API-Key` header.
-* `GuardrailsEngine` inspects the prompt against jailbreak and system instruction leakage patterns.
+1. Ingestion and PII redaction: Authenticates `X-API-Key`, extracts OCR from image attachments, masks 17 Decree 13 PII entities, and records replacement tokens.
+2. Input security: `GuardrailsEngine` checks the sanitized text against prompt injection patterns.
+3. Semantic cache lookup: Hashes sanitized text into a 128-dimensional vector and queries Redis Stack. Cache hits dynamically unmask tokens with current session values and return in under 5ms.
+4. Intent routing: On cache miss, `IntentRouter` routes the query to the base model or a domain adapter based on matched keywords or model parameters.
+5. Inference and validation: Sends the masked prompt to vLLM. Outputs pass through DLP leakage defense, syntax repair, and line-item math checks. Entities are then unmasked in the summary.
+6. Audit logging and metrics: Queues background tasks to write sanitized logs to Neon PostgreSQL and updates Prometheus metrics.
 
-### 2. Multimodal OCR & Non-Overlapping PII Redaction
-* If images are attached, `PresidioPIIEngine` applies Tesseract OCR and draws visual blackout rectangles.
-* The text stream is scanned across 17 Decree 13 entity definitions. Entities are replaced using Right-to-Left span replacement, populating a volatile token mapping.
-
-### 3. Native RediSearch HNSW Vector Caching (Sub-5ms SLA)
-* Sanitized text is hashed into a 128-dimensional embedding and queried against Redis Stack via `FT.SEARCH` with Cosine distance.
-* **Cache Hit**: Gateway unmasks tokens and immediately returns the cached payload under 5ms, offloading compute from vLLM.
-* **Cache Miss**: Request proceeds to the Intent Router.
-
-### 4. Dynamic LoRA Intent Routing & Manifest Auto-Discovery
-* `IntentRouter` evaluates keywords and regex patterns or reads explicit `model` parameters.
-* Resolves whether to route to the base model (`Qwen2.5-0.5B-Instruct`) or a specialized LoRA adapter (`financial_adapter`).
-
-### 5. vLLM Serving & Pydantic Auto-Repair Validation
-* The gateway calls vLLM with sanitized messages.
-* Raw completion is parsed: if syntax errors exist, `json-repair` automatically recovers valid JSON.
-* Output is validated against `FinancialTransactionSchema` (verifying `subtotal + tax == total`).
-* Entities are restored into the textual summary using the request-scoped mapping.
-
-### 6. Asynchronous Cloud Audit Logging & Telemetry
-* Background task dispatches sanitized audit trail to Neon PostgreSQL pool.
-* Background task stores sanitized response in Redis Stack HNSW cache.
-* Prometheus metrics counter and latency histograms are updated at `/metrics`.
-
----
-
-## Key Engineering Highlights
-
-* **Decree 13/2023/NĐ-CP Compliant Privacy Engine:** Complete coverage of 17 localized Vietnamese PII entity types, structured across Basic Personal Data (Điều 2 Khoản 3) and Sensitive Personal Data (Điều 2 Khoản 4).
-* **Right-to-Left Non-Overlapping Span Replacement:** Eliminates substring corruption bugs and race conditions common in naive text substitution.
-* **Cross-Session PII Cache Isolation:** Caches invariant masked representations; dynamically hydrates entities using current session mapping on cache hit to eliminate cross-tenant privacy leaks.
-* **Sub-5ms HNSW Semantic Vector Caching:** Native Redis Stack RediSearch vector indexing offloads repetitive inference calls with sub-5ms response latency.
-* **Negation-Aware Semantic Caching:** Normalized unigram + bigram hashing with stopword dampening prevents semantic false hits on contradictory prompts (e.g., *"muốn chuyển"* vs *"không muốn chuyển"*).
-* **Bidirectional Guardrails (Prompt Shield & Output DLP):** Blocks adversarial injection attacks on input and prevents intellectual property / system instruction leakage on output via regex heuristics and sliding n-gram matching.
-* **Multi-Turn Intent Routing Isolation:** Accurately scopes routing decisions to the active user turn, avoiding intent drift caused by conversational context.
-* **Zero-Touch LoRA Manifest Auto-Discovery:** Seamlessly discovers, validates, and registers fine-tuned LoRA adapters directly from `manifest.json` files without restarting the gateway.
-* **Declarative Financial Math Balancing & Warnings:** Pydantic `model_validator` checks verify line-item arithmetic consistency (`subtotal + tax == total`), gracefully flagging `validation_warning` without aborting service.
-* **Automated Syntax Recovery via `json-repair`:** Recovers malformed JSON from raw LLM outputs (unclosed quotes, trailing commas) without triggering API 500 exceptions.
-* **Non-Blocking Cloud Compliance Logging:** Asynchronously writes sanitized audit records to Neon Serverless PostgreSQL with SSL/TLS, ensuring zero impact on user-facing latency.
-* **3-Stage Contract-First QLoRA Adaptation Pipeline:** Modular offline training pipeline supporting `--dry-run` VRAM estimation, contract validation, and 4-way evaluation.
-* **Interactive Web Cockpit & Real-time Metrics:** Modern dark-mode UI for testing text/image redaction alongside native Prometheus metric exports at `/metrics`.
-
----
-
-## Project Structure
+## Project structure
 
 ```
 llm-serving-gateway/
@@ -419,11 +366,9 @@ llm-serving-gateway/
 └── logs/                              # Application execution logs
 ```
 
----
+## Environment configuration
 
-## Environment Configuration Reference
-
-The platform utilizes centralized Pydantic Settings (`gateway/app/config/settings.py`) loaded from `.env`:
+Settings are defined in `gateway/app/config/settings.py` using `pydantic-settings` and loaded from `.env`:
 
 | Variable | Category | Type | Default Value | Description |
 | :--- | :--- | :---: | :--- | :--- |
@@ -433,7 +378,7 @@ The platform utilizes centralized Pydantic Settings (`gateway/app/config/setting
 | `REDIS_HOST` | Cache / Vector | `str` | `localhost` | Redis Stack server host address |
 | `REDIS_PORT` | Cache / Vector | `int` | `6379` | Redis Stack server port |
 | `REDIS_PASSWORD` | Cache / Vector | `str` | `None` | Optional password for Redis authentication |
-| `SEMANTIC_CACHE_THRESHOLD` | Cache / Vector | `float` | `0.95` | Cosine similarity threshold for semantic cache hit (0.0–1.0) |
+| `SEMANTIC_CACHE_THRESHOLD` | Cache / Vector | `float` | `0.95` | Cosine similarity threshold for semantic cache hit (0.0 to 1.0) |
 | `SEMANTIC_CACHE_TTL_SECONDS` | Cache / Vector | `int` | `86400` | Expiration time for cached prompt entries in seconds (24h) |
 | `GATEWAY_HOST` | Gateway Core | `str` | `0.0.0.0` | Listening host for FastAPI gateway |
 | `GATEWAY_PORT` | Gateway Core | `int` | `8080` | Listening port for FastAPI gateway |
@@ -443,11 +388,9 @@ The platform utilizes centralized Pydantic Settings (`gateway/app/config/setting
 | `GRAFANA_CLOUD_USER` | Observability | `str` | `""` | Grafana Cloud username for metrics push |
 | `GRAFANA_CLOUD_API_KEY` | Observability | `str` | `""` | Grafana Cloud API key for authentication |
 
----
+## How to run
 
-## How to Run
-
-### 1. Clone and Configure Environment
+### 1. Clone and configure environment
 
 ```bash
 # Clone the repository
@@ -459,7 +402,7 @@ cp .env.example .env
 # Edit .env with your credentials (Neon Database URL, Hugging Face Token, API Key)
 ```
 
-### 2. Setup Python Virtual Environment
+### 2. Setup Python virtual environment
 
 ```bash
 # Create and activate virtual environment
@@ -470,7 +413,7 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Run Automated Test Suite Verification
+### 3. Run automated tests
 
 Verify core security engines, HNSW caching, Pydantic math balance, and E2E routes:
 
@@ -478,52 +421,47 @@ Verify core security engines, HNSW caching, Pydantic math balance, and E2E route
 pytest -v
 ```
 
-### 4. Launch Infrastructure Services (Docker)
+### 4. Launch infrastructure services (Docker)
 
-Boot up Redis Stack (vector cache & RedisInsight) and Prometheus:
+Start Redis Stack (vector cache and RedisInsight) and Prometheus:
 
 ```bash
 docker compose up -d redis-cache prometheus
 ```
 
-*Verify service status:*
-* **RedisInsight Dashboard:** `http://localhost:8001`
-* **Prometheus Server:** `http://localhost:9090`
+Endpoints:
+- RedisInsight: `http://localhost:8001`
+- Prometheus: `http://localhost:9090`
 
-*(Optional) Start local GPU vLLM serving container:*
+Optional local GPU vLLM container:
 ```bash
 docker compose up -d vllm-server
 ```
 
-### 5. Start AI Serving Gateway Server
+### 5. Start the gateway server
 
 ```bash
 python -m uvicorn gateway.app.main:app --host 0.0.0.0 --port 8080 --reload
 ```
 
-*Access interactive service interfaces:*
-* **Interactive Playground Cockpit:** `http://localhost:8080/` (or `/playground`)
-* **Swagger API Documentation:** `http://localhost:8080/docs`
-* **Prometheus Metrics:** `http://localhost:8080/metrics`
-* **Health & Cache Diagnostics:** `http://localhost:8080/health`
+Endpoints:
+- Web playground: `http://localhost:8080/` (or `/playground`)
+- API documentation: `http://localhost:8080/docs`
+- Prometheus metrics: `http://localhost:8080/metrics`
+- Health check: `http://localhost:8080/health`
 
-### 6. Run Offline Adaptation Pipeline (QLoRA & Contract Verification)
+### 6. Run the offline adaptation pipeline
 
-Execute the 3-stage offline pipeline to validate datasets, run QLoRA SFT, and export manifest contracts:
+Execute the 3-stage pipeline to validate datasets, run QLoRA training, and export manifest contracts:
 
 ```bash
 # Dry-run validation (Dataset format, token budget & VRAM estimation)
 python -m training.run_pipeline --config training/configs/dev.yaml --dry-run
 
-# End-to-end contract verification, LoRA adapter generation & manifest packaging
+# End-to-end verification, LoRA adapter generation & manifest packaging
 python -m training.run_pipeline --config training/configs/dev.yaml --smoke-test
 ```
 
-### 7. Explore Interactive Web Playground & Cockpit
+### 7. Interactive web playground
 
-Navigate to **`http://localhost:8080/`** in your browser to test:
-* **Decree 13 PII Redaction:** Try the pre-filled quick prompts for banking, invoices, or personal data.
-* **Multimodal Image OCR:** Upload a transaction slip to test real-time pixel blackout and OCR entity masking.
-* **Semantic Caching:** Resubmit identical queries to verify `< 5ms` cache hit responses.
-* **Math Balance Rejection:** Verify that mathematically inconsistent invoices are rejected or flagged.
-* **Prompt Injection Shield:** Submit jailbreak patterns to test immediate 400 Bad Request rejection.
+Open `http://localhost:8080/` in a browser to test text redaction, OCR image blackout, semantic caching, and structured JSON extraction. The playground includes pre-filled examples for banking queries, invoices, and injection tests.
