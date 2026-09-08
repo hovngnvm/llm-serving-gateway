@@ -1,34 +1,54 @@
-# Environment files (Contains private secrets)
+# Environment
 .env
+.env.*
 .env.local
 .env.*.local
+!.env.example
 
-# Python bytecode & virtual environments
+# Python & Virtual Environments
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+.Python
 .venv/
 venv/
+env/
 ENV/
 
-# Data & Model caches
-/data/
-*.safetensors
-*.bin
-*.gguf
-.cache/
-artifacts/runs/
-training/data/processed/
-logs/
-
-# Testing & Coverage
+# Testing, Cache & Logs
 .pytest_cache/
 .coverage
 htmlcov/
+.ipynb_checkpoints/
+.cache/
+*.log
 
-# Prometheus runtime secrets
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Docs & Knowledge Graph
+docs/*
+!docs/images/
+.diagram-design
+graphify-out/
+AGENTS.md
+
+# Project-Specific
+/data/
+artifacts/runs/
+training/data/processed/
+logs/
+*.safetensors
+*.bin
+*.gguf
 prometheus/*password*.txt
-
-
 CODEX_ADVERSARIAL_REVIEW.md
-docs/
