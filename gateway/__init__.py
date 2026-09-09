@@ -1,1 +1,1 @@
-"""Enterprise AI Gateway package."""
+"""AI Gateway package."""

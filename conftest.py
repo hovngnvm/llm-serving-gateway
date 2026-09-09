@@ -1,7 +1,4 @@
-"""
-Root pytest configuration and fixture setup for Enterprise AI Platform.
-Ensures project root is added to sys.path for unified module discovery.
-"""
+"""Add the project root to sys.path so pytest can import local packages."""
 
 import sys
 from pathlib import Path
