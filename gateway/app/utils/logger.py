@@ -1,6 +1,5 @@
 """
-Centralized Logger Utility for Enterprise AI Gateway.
-Provides standardized ISO-8601 timestamps and non-propagating loggers to eliminate duplicated logs.
+Console logger with ISO-8601 timestamps and propagation disabled to avoid duplicate lines.
 """
 
 import logging
@@ -8,7 +7,7 @@ import sys
 
 
 def get_logger(name: str = __name__, level: int = logging.INFO) -> logging.Logger:
-    """Factory function to build and configure a unified console logger."""
+    """Return a configured console logger."""
     logger = logging.getLogger(name)
     logger.setLevel(level)
     logger.propagate = False

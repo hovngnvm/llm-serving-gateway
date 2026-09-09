@@ -1,6 +1,4 @@
-"""
-Enterprise AI Security Gateway Utilities Package.
-"""
+"""Gateway utility helpers."""
 
 from gateway.app.utils.logger import get_logger
 

@@ -1,7 +1,6 @@
 """
-Enterprise AI Platform Configuration Module.
-Loads environment variables from .env via Pydantic BaseSettings (with robust dotenv fallback)
-and provides Pathlib runtime paths.
+Gateway configuration loaded from environment variables and .env via Pydantic BaseSettings,
+along with project directory paths.
 """
 
 import os
@@ -10,7 +9,7 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Base Directory Resolution
+# Project directories
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 GATEWAY_DIR = PROJECT_ROOT / "gateway"
 APP_DIR = GATEWAY_DIR / "app"
@@ -19,13 +18,13 @@ ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 LOGS_DIR = PROJECT_ROOT / "logs"
 
 def ensure_directories() -> None:
-    """Safely bootstrap runtime directories without import-time side-effects."""
+    """Create runtime directories if they do not exist."""
     for runtime_dir in [ARTIFACTS_DIR, LOGS_DIR]:
         runtime_dir.mkdir(parents=True, exist_ok=True)
 
 
 class Settings(BaseSettings):
-    """Centralized System Settings loaded from environment variables."""
+    """Gateway settings loaded from environment variables and .env."""
 
     vllm_base_url: str = Field(default="http://localhost:8000/v1", alias="VLLM_BASE_URL")
     vllm_model_name: str = Field(default="Qwen/Qwen2.5-0.5B-Instruct", alias="VLLM_MODEL_NAME")
@@ -54,9 +53,9 @@ class Settings(BaseSettings):
 
 @lru_cache()
 def get_settings() -> Settings:
-    """Returns singleton cached instance of Settings."""
+    """Return the cached Settings instance."""
     return Settings()
 
 
-# Singleton instance for direct imports
+# Shared settings instance
 settings = get_settings()
