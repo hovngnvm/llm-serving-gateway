@@ -1,11 +1,10 @@
 """
-Microsoft Presidio & Vietnamese Data Protection Regulation (Nghị định 13/2023/NĐ-CP) Engine.
-Comprehensive PII Masking, Tokenization & Multimodal Image Redaction Engine.
-Uses Non-Overlapping Span Offset Replacement (Right-to-Left) to eliminate substring collisions.
+PII masking and image redaction engine aligned with Nghị định 13/2023/NĐ-CP.
+Replaces matched spans right-to-left to avoid offset collisions.
 
-Categorized into:
-1. Dữ liệu cá nhân cơ bản (Basic Personal Data - Điều 2 Khoản 3 NĐ 13/2023/NĐ-CP)
-2. Dữ liệu cá nhân nhạy cảm (Sensitive Personal Data - Điều 2 Khoản 4 NĐ 13/2023/NĐ-CP)
+Categories:
+1. Dữ liệu cá nhân cơ bản (Điều 2 Khoản 3 NĐ 13/2023/NĐ-CP)
+2. Dữ liệu cá nhân nhạy cảm (Điều 2 Khoản 4 NĐ 13/2023/NĐ-CP)
 """
 
 import base64
@@ -58,10 +57,7 @@ class PresidioPIIEngine:
         ]
 
     def mask_text(self, text: str) -> tuple[str, dict[str, str], int]:
-        """
-        Masks all PII entities under Decree 13/2023/NĐ-CP with anonymous encrypted placeholders.
-        Employs non-overlapping Span Offset Replacement to eliminate substring collision bugs.
-        """
+        """Mask PII under Nghị định 13/2023/NĐ-CP using non-overlapping right-to-left span replacement."""
         if not text:
             return text, {}, 0
 
@@ -112,7 +108,7 @@ class PresidioPIIEngine:
         return masked_text, mapping, len(chosen_spans)
 
     def unmask_text(self, text: str, mapping: dict[str, str]) -> str:
-        """Restores original PII entities from the mapping dictionary for authorized clients."""
+        """Restore original PII values from the placeholder mapping."""
         if not text or not mapping:
             return text
 
@@ -123,9 +119,8 @@ class PresidioPIIEngine:
 
     def process_multimodal_ocr(self, image_base64: str) -> tuple[str, str, dict[str, str], int]:
         """
-        Executes 2-Stream OCR Architecture:
-        Stream 1: Real Dynamic OCR Tokenization + Exact Pixel Bounding Box Blackout Redaction.
-        Stream 2: Full Document Text Extraction + PII Token Masking for LLM.
+        Run OCR on a base64 image, draw redaction boxes over sensitive lines,
+        and return the redacted image, masked text, placeholder mapping, and PII count.
         """
         try:
             if not image_base64:

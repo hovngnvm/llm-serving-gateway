@@ -1,6 +1,5 @@
 """
-Native HNSW Semantic Prompt Caching Engine via Redis Stack & L1 In-Memory Cache.
-Uses RediSearch Vector Indexing (C-module) with Cosine Distance Metric for sub-5ms semantic lookup.
+Semantic prompt cache backed by Redis Stack HNSW search and an in-memory fallback.
 """
 
 import re
@@ -65,7 +64,7 @@ class SemanticPromptCache:
         return self.redis_client
 
     async def _ensure_index(self, client: Any) -> None:
-        """Initializes RediSearch HNSW Vector Index on HASH keys."""
+        """Create the RediSearch HNSW vector index if it does not exist."""
         if self._index_initialized:
             return
         try:
@@ -94,7 +93,7 @@ class SemanticPromptCache:
                 logger.debug(f"Index creation notice: {create_err}")
 
     def _simple_text_vector(self, text: str, dim: int = VECTOR_DIMENSION) -> list[float]:
-        """Generates a normalized unigram + bigram hash vector with stopword dampening."""
+        """Build a normalized unigram and bigram hash vector for a prompt."""
         vec = [0.0] * dim
         clean_text = re.sub(r"[^\w\s]", " ", text.lower(), flags=re.UNICODE)
         words = clean_text.strip().split()
@@ -118,21 +117,21 @@ class SemanticPromptCache:
         return vec
 
     def _cosine_similarity(self, vec_a: list[float], vec_b: list[float]) -> float:
-        """Computes Cosine Similarity between two normalized vectors."""
+        """Return the cosine similarity between two normalized vectors."""
         if len(vec_a) != len(vec_b) or not vec_a:
             return 0.0
         dot_product = sum(a * b for a, b in zip(vec_a, vec_b))
         return max(0.0, min(1.0, dot_product))
 
     def _set_memory(self, cache_key: str, vector: list[float], payload: dict[str, Any]) -> None:
-        """Stores entry in L1 LRU in-memory cache."""
+        """Store a prompt vector and payload in the in-memory cache, evicting the oldest entry if full."""
         if len(self._memory_cache) >= MAX_MEMORY_CACHE_ENTRIES:
             oldest_key = next(iter(self._memory_cache))
             del self._memory_cache[oldest_key]
         self._memory_cache[cache_key] = {"vector": vector, "payload": payload}
 
     async def get(self, prompt: str) -> dict[str, Any] | None:
-        """Checks if a semantically similar prompt exists in cache with similarity >= threshold."""
+        """Look up a cached response for a prompt within the similarity threshold."""
         query_vec = self._simple_text_vector(prompt)
         prompt_hash = hashlib.sha256(prompt.strip().lower().encode("utf-8")).hexdigest()[:16]
         cache_key = f"semcache:{prompt_hash}"
@@ -186,7 +185,7 @@ class SemanticPromptCache:
         return None
 
     async def set(self, prompt: str, payload: dict[str, Any]) -> bool:
-        """Stores prompt vector and response payload into Redis and memory cache."""
+        """Save a prompt vector and response payload to memory and Redis."""
         vector = self._simple_text_vector(prompt)
         prompt_hash = hashlib.sha256(prompt.strip().lower().encode("utf-8")).hexdigest()[:16]
         cache_key = f"semcache:{prompt_hash}"
