@@ -1,8 +1,4 @@
-"""
-Structured Output Parser & Schema Validator.
-Parses raw LLM markdown text into clean JSON and validates data integrity using Pydantic schemas.
-Replaces arbitrary heuristic if/else checks with standard declarative data contracts.
-"""
+"""JSON output parser, syntax repairer, and Pydantic schema validator."""
 
 import json
 from typing import Any, Literal
@@ -16,7 +12,7 @@ FLOAT_TOLERANCE = 0.01
 
 
 class FinancialTransactionSchema(BaseModel):
-    """Declarative schema contract for extracted financial transactions."""
+    """Schema for extracted financial transactions."""
 
     transaction_type: str | None = Field(default="TRANSACTION")
     amount: float | None = Field(default=None, ge=0.0)
@@ -31,7 +27,7 @@ class FinancialTransactionSchema(BaseModel):
 
     @model_validator(mode="after")
     def verify_math_balance(self) -> "FinancialTransactionSchema":
-        """Declaratively verifies arithmetic consistency when line items are present."""
+        """Check that subtotal plus tax equals total when all three are present."""
         if self.subtotal is not None and self.tax is not None and self.total is not None:
             expected = round(self.subtotal + self.tax, 2)
             if abs(expected - round(self.total, 2)) > FLOAT_TOLERANCE:
@@ -42,14 +38,14 @@ class FinancialTransactionSchema(BaseModel):
 
 
 class OutputValidator:
-    """Enterprise Output Parser & Validator."""
+    """Parse, repair, and validate JSON from model outputs."""
 
     def __init__(self) -> None:
         self.validation_count = 0
         self.auto_repair_count = 0
 
     def extract_json_string(self, text: str) -> str | None:
-        """Extracts JSON substring from markdown code blocks, bracket bounds, or raw strings."""
+        """Extract a JSON substring from markdown fences or surrounding brackets."""
         if not text or not text.strip():
             return None
 
@@ -81,9 +77,8 @@ class OutputValidator:
         schema_class: type[BaseModel] | None = None,
     ) -> tuple[dict[str, Any] | None, bool, list[str], bool]:
         """
-        Extracts, parses, repairs, and optionally validates LLM output against a Pydantic schema.
-        When schema_class is None, acts as a generic domain-agnostic JSON parser and syntax repairer.
-        Returns: (structured_dict, is_schema_valid, list_of_error_messages, was_syntax_repaired)
+        Extract, repair, and optionally validate JSON from raw model output.
+        Returns (parsed_dict, is_valid, errors, was_repaired).
         """
         json_str = self.extract_json_string(raw_text)
         if not json_str:

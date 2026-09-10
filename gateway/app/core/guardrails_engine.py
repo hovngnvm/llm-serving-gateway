@@ -1,7 +1,4 @@
-"""
-Rule-based Prompt Injection & System Prompt Shield Engine.
-Prevents prompt injections, jailbreaks, and proprietary system instruction leakages.
-"""
+"""Rule-based checks for prompt injection and system prompt leakage."""
 
 import re
 from gateway.app.utils.logger import get_logger
@@ -26,7 +23,7 @@ class GuardrailsEngine:
         ]
 
     def validate_input(self, text: str) -> tuple[bool, str | None]:
-        """Scans input prompt for prompt injection or jailbreak patterns."""
+        """Check the input prompt for prompt injection or jailbreak patterns."""
         if not text:
             return True, None
 
@@ -39,7 +36,7 @@ class GuardrailsEngine:
         return True, None
 
     def validate_output(self, output_text: str, system_prompt: str = "") -> tuple[bool, str | None]:
-        """Verifies that the LLM output does not leak proprietary system instructions."""
+        """Check that the model output does not leak system instructions."""
         if not output_text:
             return True, None
 

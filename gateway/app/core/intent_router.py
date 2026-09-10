@@ -1,7 +1,6 @@
 """
-Enterprise AI Platform: Dynamic Intent Router & Zero-Touch Adapter Registry.
-Automatically discovers trained LoRA adapters from MLOps manifest.json contracts
-or registers new domain adapters dynamically via REST APIs without manual code changes.
+Intent router and LoRA adapter registry.
+Loads trained LoRA adapters from manifest.json files or registers them at runtime.
 """
 
 import json
@@ -66,7 +65,7 @@ class IntentRouter:
         strategy: str = DEFAULT_ROUTING_STRATEGY,
         priority: int = DEFAULT_ADAPTER_PRIORITY,
     ) -> bool:
-        """Dynamically registers or updates a domain LoRA adapter rule at runtime."""
+        """Register or update a LoRA adapter routing rule at runtime."""
         self.rules[target_model] = DomainIntentRule(
             target_model=target_model,
             description=description,
@@ -79,10 +78,7 @@ class IntentRouter:
         return True
 
     def auto_discover_from_artifacts(self, root_artifacts_dir: str | Path | None = None) -> int:
-        """
-        Auto-scans the artifacts directory for all manifest.json files and registers
-        newly trained LoRA adapters dynamically without manual code modification.
-        """
+        """Scan the artifacts directory for manifest.json files and register adapter routing rules."""
         artifacts_path = Path(root_artifacts_dir) if root_artifacts_dir else (ARTIFACTS_DIR / "runs")
         if not artifacts_path.exists():
             return 0
@@ -111,7 +107,7 @@ class IntentRouter:
         prompt: str,
         requested_model: str | None = None,
     ) -> dict[str, Any]:
-        """Dynamically resolves the target serving model or LoRA adapter."""
+        """Pick the target model or LoRA adapter for a prompt."""
         prompt_clean = prompt.strip()
         prompt_lower = prompt_clean.lower()
 
@@ -151,7 +147,7 @@ class IntentRouter:
         }
 
     def get_registered_models(self) -> list[dict[str, Any]]:
-        """Returns dynamic model inventory for /v1/models endpoint."""
+        """Return the model list for /v1/models."""
         models: list[dict[str, Any]] = [
             {
                 "id": "auto",
