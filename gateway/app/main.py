@@ -1,7 +1,4 @@
-"""
-FastAPI Security & Optimization Gateway.
-Enterprise AI Platform Entrypoint & Interactive Web Playground.
-"""
+"""FastAPI gateway entrypoint and web playground."""
 
 import copy
 import time
@@ -43,7 +40,9 @@ async def lifespan(app: FastAPI):
         await neon_audit_logger.init_db()
     except Exception as e:
         logger.warning(f"Neon DB initialization notice: {e}")
+    neon_audit_logger.start()
     yield
+    await neon_audit_logger.close()
     if hasattr(app.state, "http_client") and app.state.http_client:
         await app.state.http_client.aclose()
 
@@ -111,7 +110,7 @@ async def health_check() -> dict[str, Any]:
 
 @app.get("/v1/models")
 async def list_available_models() -> dict[str, Any]:
-    """Returns dynamic model inventory and active serving strategies."""
+    """Return the available base model and registered LoRA adapters."""
     return {
         "object": "list",
         "data": intent_router.get_registered_models()

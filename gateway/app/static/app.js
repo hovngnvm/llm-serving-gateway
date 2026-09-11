@@ -1,4 +1,4 @@
-// Enterprise AI Gateway Playground Client Logic
+// AI Gateway playground client
 
 let currentImageB64 = "";
 let lastResponseData = null;
@@ -11,7 +11,7 @@ function getApiKey() {
   return localStorage.getItem("gateway_api_key") || DEFAULT_API_KEY;
 }
 
-// Quick Fill Prompts (Including Decree 13/2023/NĐ-CP Comprehensive Test)
+// Quick-fill prompt templates (including Nghị định 13/2023/NĐ-CP test)
 const PROMPT_TEMPLATES = {
   decree13: "Khách hàng Nguyễn Văn A có CCCD 079123456789, Hộ chiếu B9876543, GPLX: 079095001234, MST: 0312345678, BHXH: 7912345678, BHYT: DN4797931234567, Biển số: 29A-888.88, SĐT: 0912345678, Email: test@company.com, IP: 192.168.1.50, Thẻ: 4111222233334444, STK: 1903456789012, CVV: 888, OTP: 123456, GPS: 10.762622, 106.660172, Bệnh án: BA-987654.",
   banking: "Hãy kiểm tra giao dịch của CCCD 079123456789 số thẻ 4111222233334444 số tiền 5000000 VND",
@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initDropzone();
 });
 
-// Dynamic Model Inventory from /v1/models
+// Load model list from /v1/models
 async function fetchAvailableModels() {
   const modelSelect = document.getElementById("modelSelect");
   if (!modelSelect) return;
@@ -264,7 +264,7 @@ function renderResponse(rawPrompt, responseData, clientLatency) {
     document.getElementById("structuredDataSection").style.display = "none";
   }
 
-  // 3. Tab 2: PII Redaction Inspector (Decree 13 Compliant)
+  // 3. Tab 2: PII Redaction Inspector
   document.getElementById("diffRawPrompt").textContent = rawPrompt || "(Chỉ gửi ảnh)";
   document.getElementById("diffMaskedPrompt").textContent = rawPrompt;
 
@@ -306,7 +306,7 @@ function renderError(errorMsg, latency) {
   document.getElementById("structuredDataSection").style.display = "none";
 }
 
-// Download Markdown Report with Enterprise Frontmatter Metadata
+// Download response as a Markdown report
 function downloadMarkdownReport() {
   if (!lastResponseData) {
     alert("Chưa có dữ liệu báo cáo để tải về.");

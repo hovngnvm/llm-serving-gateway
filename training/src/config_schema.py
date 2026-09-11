@@ -98,7 +98,7 @@ class PipelineConfig(BaseModel):
 
 
 def load_pipeline_config(config_path: str | Path) -> PipelineConfig:
-    """Loads and validates a pipeline YAML configuration file against the Pydantic schema."""
+    """Load and validate a pipeline YAML file against PipelineConfig."""
     path = resolve_path(config_path)
     if not path.exists():
         raise FileNotFoundError(f"Configuration file not found: {config_path}")
