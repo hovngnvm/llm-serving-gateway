@@ -1,7 +1,4 @@
-"""
-Dataset Validation, Normalization & Security Scanner.
-Converts raw inputs to canonical ChatML, deduplicates, scans PII, and splits train/val.
-"""
+"""Validate raw datasets, convert them to ChatML, deduplicate, scan for PII, and split train/val."""
 
 import json
 import hashlib
@@ -37,7 +34,7 @@ class DatasetValidator:
         }
 
     def canonicalize_to_chatml(self, item: dict[str, Any]) -> dict[str, Any]:
-        """Converts raw dataset items into canonical ChatML format."""
+        """Convert a raw dataset record into ChatML message format."""
         if "messages" in item and isinstance(item["messages"], list):
             return item
 
@@ -56,7 +53,7 @@ class DatasetValidator:
         }
 
     def compute_sha256(self, file_path: str | Path) -> str:
-        """Computes SHA-256 hash of a file for lineage tracking."""
+        """Return the SHA-256 hex digest of a file."""
         sha256 = hashlib.sha256()
         with open(file_path, "rb") as f:
             while chunk := f.read(BUFFER_CHUNK_BYTES):
@@ -64,7 +61,7 @@ class DatasetValidator:
         return sha256.hexdigest()
 
     def scan_pii(self, text: str) -> dict[str, int]:
-        """Scans text against Decree 13 PII patterns."""
+        """Count PII pattern matches in text."""
         pii_counts: dict[str, int] = {}
         for entity, pattern in self.pii_patterns.items():
             matches = pattern.findall(text)
@@ -73,7 +70,7 @@ class DatasetValidator:
         return pii_counts
 
     def process(self) -> dict[str, Any]:
-        """Executes dataset normalization, deduplication, PII scanning, and train/val splitting."""
+        """Normalize, deduplicate, scan for PII, and write train/val splits."""
         raw_path = resolve_path(self.config.raw_data_path)
         if not raw_path.exists():
             raise FileNotFoundError(f"Raw dataset not found at: {raw_path}")

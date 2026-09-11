@@ -1,6 +1,4 @@
-"""
-Unified Logger Utility for Training Pipelines (Re-exports central gateway logger).
-"""
+"""Re-export the gateway console logger for training scripts."""
 
 from gateway.app.utils.logger import get_logger
 
