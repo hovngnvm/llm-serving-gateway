@@ -1,7 +1,4 @@
-"""
-Foundation Model QLoRA & SFT Integration Scaffolding Engine.
-Verifies dataset contracts, validates LoRA hyperparameters, and generates PEFT adapter configurations.
-"""
+"""QLoRA training dry-run and adapter contract verification."""
 
 import json
 import time
@@ -21,10 +18,7 @@ class TrainEngine:
         self.adapter_dir = self.output_dir / "adapter"
 
     def execute_dry_run(self, train_path: str) -> dict[str, Any]:
-        """
-        Validates training dataset format, token budgets, and LoRA hyperparameters.
-        Runs offline without network or GPU dependencies.
-        """
+        """Check dataset formatting, token counts, and LoRA settings offline."""
         logger.info("Executing Stage 2: Integration Dry-Run Contract Validation...")
         train_file = resolve_path(train_path)
 
@@ -68,10 +62,7 @@ class TrainEngine:
         return result
 
     def execute_contract_verification(self) -> dict[str, Any]:
-        """
-        Generates production-grade PEFT LoRA adapter contract artifacts.
-        Enables Zero-Touch Auto-Discovery on Gateway inference serving.
-        """
+        """Write PEFT LoRA adapter config and placeholder artifacts for gateway discovery."""
         logger.info("Executing Stage 2: Contract-First LoRA Adapter Verification...")
         start_time = time.time()
         self.adapter_dir.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,4 @@
-"""
-MLOps Artifact Contract & Manifest Builder.
-Packages trained artifacts into a reproducible contract with dataset hash, hyperparams, and intent routing.
-"""
+"""Build manifest.json with dataset lineage, hyperparameters, evaluation metrics, and routing rules."""
 
 import json
 import subprocess
@@ -25,7 +22,7 @@ class ManifestBuilder:
         self.output_dir = resolve_path(config.training.output_dir)
 
     def get_git_commit_sha(self) -> str:
-        """Retrieves active Git commit SHA or fallback."""
+        """Return the current Git commit SHA, or a fallback string if unavailable."""
         try:
             res = subprocess.run(
                 ["git", "rev-parse", "HEAD"],
@@ -44,7 +41,7 @@ class ManifestBuilder:
         train_report: dict[str, Any] | None = None,
         eval_report: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Builds the unified production manifest.json artifact contract."""
+        """Write manifest.json with lineage, hyperparameters, and routing metadata."""
         logger.info("Packaging MLOps Manifest Contract & Artifacts Inventory...")
 
         adapter_path = self.output_dir / "adapter"

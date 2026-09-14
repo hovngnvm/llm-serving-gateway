@@ -1,8 +1,4 @@
-"""
-Offline & Live Model Evaluation Engine.
-Evaluates JSON Syntax Validity, Schema Compliance, Field Accuracy, and Latency.
-Compares Base Model (Zero-Shot) vs Fine-Tuned Model (LoRA Adapter).
-"""
+"""Evaluate base and LoRA models on JSON validity, schema compliance, field accuracy, and latency."""
 
 import os
 import json
@@ -41,7 +37,7 @@ class EvalEngine:
         return self._client
 
     def probe_live_server(self) -> bool:
-        """Checks if the live inference server (vLLM / Gateway) is reachable."""
+        """Return True if the inference server responds on /models."""
         try:
             res = self.get_client().get(f"{self.endpoint_url}/models")
             return res.status_code == 200
@@ -55,10 +51,7 @@ class EvalEngine:
         temperature: float = 0.0,
         model_name: str | None = None
     ) -> tuple[str, float, int]:
-        """
-        Sends an inference query to the LLM server.
-        Returns: (completion_text, latency_ms, completion_tokens)
-        """
+        """Send a chat completion request and return (text, latency_ms, completion_tokens)."""
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -88,10 +81,7 @@ class EvalEngine:
             return f"CONNECTION_ERROR: {e}", round(latency_ms, 2), 0
 
     def evaluate_json_payload(self, text_output: str, ground_truth: dict[str, Any]) -> tuple[bool, bool, float]:
-        """
-        Evaluates model output string against ground truth JSON:
-        Returns: (is_valid_json, is_schema_compliant, field_accuracy_ratio)
-        """
+        """Compare model output against ground truth and return (is_valid_json, is_compliant, field_accuracy)."""
         cleaned = text_output.strip()
         if "```json" in cleaned:
             cleaned = cleaned.split("```json", 1)[1].split("```", 1)[0].strip()
@@ -126,7 +116,7 @@ class EvalEngine:
         return True, is_compliant, field_acc
 
     def evaluate(self, val_path: str, adapter_path: str | None = None) -> dict[str, Any]:
-        """Executes model evaluation over validation dataset records."""
+        """Run evaluation across the validation split."""
         logger.info("Executing Stage 3: Evaluation Engine (Base Zero-Shot vs LoRA Fine-Tuned)...")
         start_time = time.time()
         val_file = resolve_path(val_path)
