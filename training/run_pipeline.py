@@ -1,6 +1,5 @@
 """
-Foundation Model Adaptation & Evaluation Pipeline CLI Orchestrator.
-Orchestrates the 3-stage end-to-end pipeline with support for --dry-run and --smoke-test.
+CLI entrypoint for the 3-stage training and evaluation pipeline.
 
 Usage:
     python -m training.run_pipeline --config training/configs/dev.yaml --dry-run

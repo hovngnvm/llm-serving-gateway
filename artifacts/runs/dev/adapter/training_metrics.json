@@ -3,7 +3,7 @@
   "status": "success",
   "initial_loss": 2.45,
   "final_loss": 1.825,
-  "duration_seconds": 0.008,
+  "duration_seconds": 0.003,
   "adapter_dir": "artifacts/runs/dev/adapter",
   "target_modules": [
     "q_proj",
