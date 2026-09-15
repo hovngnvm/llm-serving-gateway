@@ -1,7 +1,4 @@
-"""
-Unit Test Suite for Vietnamese Data Protection Regulation (Nghị định 13/2023/NĐ-CP) PII Engine.
-Verifies all 17 legal entity recognizers (Basic & Sensitive Personal Data) and Span Offset Matching.
-"""
+"""Unit tests for Nghị định 13/2023/NĐ-CP PII masking and span offset matching."""
 
 import unittest
 from gateway.app.core.presidio_engine import presidio_engine
@@ -9,7 +6,7 @@ from gateway.app.core.presidio_engine import presidio_engine
 
 class TestDecree13PIIEngine(unittest.TestCase):
     def test_basic_personal_data_masking(self) -> None:
-        """Tests Điều 2 Khoản 3 NĐ 13/2023/NĐ-CP: Basic Personal Data."""
+        """Test Điều 2 Khoản 3 NĐ 13/2023/NĐ-CP basic personal data masking."""
         prompt = (
             "Khách hàng có CCCD 079123456789, Hộ chiếu B1234567, "
             "GPLX: 079095001234, MST: 0312345678, BHXH: 7912345678, "
@@ -34,7 +31,7 @@ class TestDecree13PIIEngine(unittest.TestCase):
         self.assertEqual(unmasked, prompt)
 
     def test_sensitive_personal_data_masking(self) -> None:
-        """Tests Điều 2 Khoản 4 NĐ 13/2023/NĐ-CP: Sensitive Personal Data."""
+        """Test Điều 2 Khoản 4 NĐ 13/2023/NĐ-CP sensitive personal data masking."""
         prompt = (
             "Giao dịch thẻ 4111222233334444, STK: 1903456789012, "
             "CVV: 888, OTP: 123456, Vị trí GPS: 10.762622, 106.660172, "
@@ -52,7 +49,7 @@ class TestDecree13PIIEngine(unittest.TestCase):
         self.assertEqual(unmasked, prompt)
 
     def test_no_substring_collision(self) -> None:
-        """Ensures 12-digit CCCD is not mutilated by 6-digit OTP regex."""
+        """Check that a 12-digit CCCD is not split by the 6-digit OTP pattern."""
         prompt = "CCCD 079123456789 với số tiền 5000000 VND và OTP: 654321"
         masked, mapping, count = presidio_engine.mask_text(prompt)
 
@@ -62,7 +59,7 @@ class TestDecree13PIIEngine(unittest.TestCase):
         self.assertEqual(mapping["<OTP_PIN_1>"], "654321")
 
     def test_multimodal_ocr_namespace_isolation(self) -> None:
-        """Ensures OCR placeholders use OCR_ prefix and do not overwrite prompt PII tokens."""
+        """Check that OCR placeholders use the OCR_ prefix and do not collide with prompt tokens."""
         prompt = "Khách hàng CCCD 079123456789"
         masked_prompt, prompt_mapping, _ = presidio_engine.mask_text(prompt)
 

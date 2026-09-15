@@ -1,7 +1,4 @@
-"""
-Test Suite for Gateway Core Engines:
-Presidio PII Masking, Semantic Prompt Cache, Output Parser & Pydantic Schema Validator, and Guardrails.
-"""
+"""Unit tests for PII masking, semantic cache vectors, JSON validation, and guardrails."""
 
 import unittest
 

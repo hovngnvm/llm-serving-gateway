@@ -1,7 +1,4 @@
-"""
-Automated Model Routing Test Suite.
-Verifies offline rule routing and live gateway endpoints.
-"""
+"""Tests for offline intent routing rules and optional live gateway routing."""
 
 import unittest
 import httpx
@@ -13,7 +10,7 @@ from gateway.app.core.intent_router import intent_router
 
 class TestModelRouting(unittest.TestCase):
     def test_intent_router_offline_logic(self) -> None:
-        """Verifies intent routing logic offline without network dependencies."""
+        """Check intent routing offline without network calls."""
         decision_general = intent_router.resolve_model("Xin chào! Bạn là ai?", requested_model="auto")
         self.assertIn(decision_general["routing_strategy"], ["fallback_base", "intent_detected", "client_explicit"])
         self.assertIn("target_model", decision_general)
@@ -24,7 +21,7 @@ class TestModelRouting(unittest.TestCase):
 
     @pytest.mark.live
     def test_model_auto_routing_live(self) -> None:
-        """Tests live endpoint routing if gateway is online, otherwise skips gracefully."""
+        """Test live endpoint routing when the gateway is running, or skip."""
         cases = [
             ("auto", "Xin chào! Bạn là ai và có thể giúp gì cho tôi?"),
             ("auto", "Bóc tách hóa đơn chuyển khoản STK 1903456789012 số tiền 5000000 VND và CCCD 079123456789"),

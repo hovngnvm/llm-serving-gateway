@@ -1,7 +1,4 @@
-"""
-Unit & Sanity test for infrastructure configuration files.
-Verifies docker-compose syntax, environment variable loading, and parameters.
-"""
+"""Sanity checks for docker-compose.yml, .env.example, and requirements.txt."""
 
 from pathlib import Path
 import unittest
