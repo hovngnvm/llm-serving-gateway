@@ -1,7 +1,4 @@
-"""
-End-to-End (E2E) Integration Test Suite for Security Gateway.
-Verifies authentication, security guardrails, multimodal processing, PII redaction, and health stats.
-"""
+"""End-to-end tests for authentication, guardrails, multimodal OCR, PII redaction, and health stats."""
 
 import base64
 import io

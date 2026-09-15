@@ -1,7 +1,4 @@
-"""
-Automated Test Suite for Foundation Model Adaptation & Evaluation Pipeline.
-Tests configuration schema, dataset validation & PII audit, SFT/QLoRA dry-run/smoke-test, evaluation, and manifest contract.
-"""
+"""Tests for the training config, dataset validator, train dry-run, eval engine, and manifest builder."""
 
 from pathlib import Path
 import unittest
@@ -22,7 +19,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         cls.config = load_pipeline_config(cls.dev_config_path)
 
     def test_config_schema_validation(self) -> None:
-        """Validates YAML configuration integrity and defaults."""
+        """Check YAML config loading and defaults."""
         config = self.config
         self.assertEqual(config.model.base_model_name, "Qwen/Qwen2.5-0.5B-Instruct")
         self.assertEqual(config.qlora.r, 16)
@@ -31,7 +28,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         self.assertIn("chuyển tiền", config.intent_routing.keywords)
 
     def test_dataset_validation_and_pii_audit(self) -> None:
-        """Validates ChatML canonicalization, dedup, PII scanning, and splits."""
+        """Check ChatML conversion, deduplication, PII scanning, and train/val split."""
         validator = DatasetValidator(self.config.dataset, seed=self.config.seed)
         report = validator.process()
 
@@ -47,7 +44,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         self.assertIn("PHONE_NUMBER", pii_counts)
 
     def test_train_engine_dry_run(self) -> None:
-        """Validates mathematical graph verification and VRAM estimation."""
+        """Check dry-run parameter counts and VRAM estimate."""
         train_engine = TrainEngine(self.config)
         train_path = str(PROJECT_ROOT / "training" / "data" / "processed" / "train.jsonl")
         dry_run = train_engine.execute_dry_run(train_path)
@@ -59,7 +56,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         self.assertIn("6GB VRAM", dry_run["hardware_compatibility"])
 
     def test_train_engine_smoke_test(self) -> None:
-        """Validates gradient flow and adapter artifact generation."""
+        """Check LoRA adapter config and metric artifact creation."""
         train_engine = TrainEngine(self.config)
         smoke_res = train_engine.execute_contract_verification()
 
@@ -71,7 +68,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         self.assertTrue((adapter_dir / "adapter_model.bin").exists())
 
     def test_eval_engine_metrics(self) -> None:
-        """Validates model evaluation comparing Base vs LoRA."""
+        """Check base vs. LoRA evaluation metrics."""
         eval_engine = EvalEngine(self.config)
         val_path = str(PROJECT_ROOT / "training" / "data" / "processed" / "val.jsonl")
         eval_res = eval_engine.evaluate(val_path)
@@ -88,7 +85,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         self.assertGreater(lora_lat, 0.0)
 
     def test_manifest_builder_contract(self) -> None:
-        """Validates MLOps reproducible manifest.json contract."""
+        """Check manifest.json fields and routing metadata."""
         manifest_builder = ManifestBuilder(self.config)
         manifest = manifest_builder.build_manifest()
 
@@ -99,7 +96,7 @@ class TestFoundationModelPipeline(unittest.TestCase):
         self.assertTrue(manifest["deployment_readiness"]["vllm_dynamic_lora_ready"])
 
     def test_cli_orchestrator_smoke_test(self) -> None:
-        """Validates full CLI orchestrator execution."""
+        """Check full CLI pipeline run in smoke-test mode."""
         run_pipeline(self.dev_config_path, mode="smoke-test", target_stage=0)
 
 
