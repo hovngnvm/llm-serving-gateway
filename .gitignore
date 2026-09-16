@@ -38,17 +38,14 @@ Thumbs.db
 # Docs & Knowledge Graph
 docs/*
 !docs/images/
-.diagram-design
 graphify-out/
+.ua/
+.unslop-anything/
 AGENTS.md
+open-dashboard.bat
 
 # Project-Specific
-/data/
 artifacts/runs/
 training/data/processed/
 logs/
-*.safetensors
 *.bin
-*.gguf
-prometheus/*password*.txt
-CODEX_ADVERSARIAL_REVIEW.md
