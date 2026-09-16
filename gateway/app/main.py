@@ -128,6 +128,7 @@ async def chat_completions(
     client_ip = http_request.client.host if http_request.client else DEFAULT_FALLBACK_IP
 
     raw_prompt = ""
+    masked_user_prompt = ""
     active_user_prompt = ""
     active_system_prompt = ""
     raw_image_b64 = ""
@@ -146,6 +147,7 @@ async def chat_completions(
             total_pii_count += cnt
             if role == "user":
                 raw_prompt += content + "\n"
+                masked_user_prompt += masked_text + "\n"
                 active_user_prompt = content
             masked_messages.append({"role": role, "content": masked_text})
         elif isinstance(content, list):
@@ -158,6 +160,8 @@ async def chat_completions(
                     pii_mapping.update(m_map)
                     total_pii_count += cnt
                     raw_prompt += text_val + "\n"
+                    if role == "user":
+                        masked_user_prompt += masked_text + "\n"
                     text_parts.append(text_val)
                     new_parts.append({"type": "text", "text": masked_text})
                 elif isinstance(part, dict) and part.get("type") == "image_url":
@@ -174,6 +178,7 @@ async def chat_completions(
             masked_messages.append({"role": role, "content": str(content)})
 
     raw_prompt = raw_prompt.strip()
+    masked_user_prompt = masked_user_prompt.strip()
     active_user_prompt = active_user_prompt.strip() or raw_prompt
 
     is_safe, violation_msg = guardrails_engine.validate_input(raw_prompt)
@@ -197,6 +202,7 @@ async def chat_completions(
         hit_response["meta"]["execution_time_ms"] = round(execution_time_ms, 2)
         hit_response["meta"]["model_id"] = resolved_model
         if "formats" in hit_response:
+            hit_response["formats"]["masked_prompt"] = masked_user_prompt
             if "text_summary" in hit_response["formats"]:
                 hit_response["formats"]["text_summary"] = presidio_engine.unmask_text(
                     hit_response["formats"]["text_summary"], pii_mapping
@@ -220,6 +226,7 @@ async def chat_completions(
         return hit_response
 
     redacted_image_preview = ""
+    ocr_masked_text = ""
     if raw_image_b64:
         redacted_image_preview, ocr_masked_text, ocr_mapping, ocr_pii_count = presidio_engine.process_multimodal_ocr(raw_image_b64)
         pii_mapping.update(ocr_mapping)
@@ -279,6 +286,8 @@ async def chat_completions(
     )
 
     formats: dict[str, Any] = {}
+    if masked_user_prompt or ocr_masked_text:
+        formats["masked_prompt"] = masked_user_prompt or f"[OCR Masked]\n{ocr_masked_text}"
     if parsed_json and isinstance(parsed_json, dict) and not parsed_json.get("error"):
         formats["structured_data"] = parsed_json
 

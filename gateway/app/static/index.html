@@ -3,34 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Enterprise AI Gateway - Interactive Playground &amp; Security Cockpit</title>
+  <title>Enterprise AI Gateway - Security Cockpit</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
-  <!-- Top Header Navigation -->
+  <!-- Top Header -->
   <header>
     <div class="brand">
-      <div class="brand-icon">AI</div>
-      <div>
-        <div class="brand-title">ENTERPRISE HYBRID CLOUD AI PLATFORM</div>
-        <div class="brand-subtitle">Private Multimodal Serving &amp; Decree 13/2023/NĐ-CP Security Gateway</div>
+      <div class="brand-icon" aria-hidden="true">AI</div>
+      <div class="brand-text">
+        <div class="brand-title">Enterprise AI Security Gateway</div>
+        <div class="brand-subtitle">Private Multimodal Serving &amp; Decree 13/2023/NĐ-CP Inspection</div>
       </div>
     </div>
     <div class="header-status">
-      <div class="status-pill">
-        <span class="dot-green" id="serverStatusDot"></span>
-        <span id="serverStatusText">CONNECTING...</span>
+      <div class="status-pill" id="serverStatusPill" role="status" aria-live="polite">
+        <svg class="status-icon" id="serverStatusIcon" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+        <span id="serverStatusText">Đang kiểm tra...</span>
       </div>
-      <div class="status-pill" style="gap: 8px;">
-        <span>MODEL ROUTE:</span>
-        <select id="modelSelect" style="background: rgba(15,23,42,0.9); color: var(--accent-cyan); border: 1px solid rgba(56,189,248,0.4); border-radius: 6px; padding: 3px 8px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; outline: none;">
-          <option value="auto">⚡ Auto-Intent Router (Dynamic)</option>
-          <option value="financial_adapter">🎯 financial_adapter (LoRA SFT)</option>
-          <option value="Qwen/Qwen2.5-0.5B-Instruct">🌐 Qwen2.5-0.5B (Base Model)</option>
+      <div class="route-control">
+        <label for="modelSelect" class="route-label">Model route:</label>
+        <select id="modelSelect" class="route-select">
+          <option value="auto">Auto-Intent Router (Dynamic)</option>
+          <option value="financial_adapter">financial_adapter (LoRA SFT)</option>
+          <option value="Qwen/Qwen2.5-0.5B-Instruct">Qwen2.5-0.5B (Base Model)</option>
         </select>
       </div>
     </div>
@@ -39,198 +41,198 @@
   <!-- Main Split Layout -->
   <main>
     <!-- Left Panel: Workspace & Input -->
-    <section class="panel-card">
+    <section class="panel-card" aria-labelledby="inputPanelHeading">
       <div class="panel-header">
-        <div class="panel-title">
-          <span>⚡</span>
-          <span>Thử Nghiệm Request (End-User Input)</span>
-        </div>
+        <h2 class="panel-title" id="inputPanelHeading">Thử nghiệm request</h2>
       </div>
       <div class="panel-body">
-        
+
         <!-- Quick Fill Prompt Chips -->
         <div class="input-group">
-          <label>MẪU CÂU HỎI THỰC TẾ (QUICK-FILL):</label>
-          <div class="quick-prompts">
-            <button class="chip-btn" onclick="selectPrompt('decree13')" style="border-color: var(--accent-cyan); color: var(--text-primary);">📜 Toàn diện NĐ 13/2023</button>
-            <button class="chip-btn" onclick="selectPrompt('banking')">💳 Giao dịch CCCD &amp; Thẻ</button>
-            <button class="chip-btn" onclick="selectPrompt('invoice')">🧾 Hóa đơn VAT Doanh nghiệp</button>
-            <button class="chip-btn" onclick="selectPrompt('chat')">💬 Hội thoại tự nhiên</button>
-            <button class="chip-btn" onclick="selectPrompt('jailbreak')">🚨 Thử Prompt Injection</button>
+          <span class="field-label" id="quickPromptsLabel">Mẫu câu hỏi nhanh</span>
+          <div class="quick-prompts" role="group" aria-labelledby="quickPromptsLabel">
+            <button type="button" class="chip-btn" data-prompt="decree13" onclick="selectPrompt('decree13')">Toàn diện NĐ 13/2023</button>
+            <button type="button" class="chip-btn" data-prompt="banking" onclick="selectPrompt('banking')">Giao dịch CCCD &amp; thẻ</button>
+            <button type="button" class="chip-btn" data-prompt="invoice" onclick="selectPrompt('invoice')">Hóa đơn VAT doanh nghiệp</button>
+            <button type="button" class="chip-btn" data-prompt="chat" onclick="selectPrompt('chat')">Hội thoại tự nhiên</button>
+            <button type="button" class="chip-btn" data-prompt="jailbreak" onclick="selectPrompt('jailbreak')">Thử Prompt Injection</button>
           </div>
         </div>
 
         <!-- Prompt Textarea -->
-        <div class="input-group" style="flex: 1; display: flex; flex-direction: column;">
-          <label for="promptInput">NỘI DUNG PROMPT / YÊU CẦU:</label>
-          <textarea id="promptInput" class="prompt-box" placeholder="Nhập câu lệnh, số CCCD, Hộ chiếu, Thẻ, MST, GPS hoặc câu hỏi của bạn tại đây..."></textarea>
+        <div class="input-group input-group--grow">
+          <label for="promptInput" class="field-label">Nội dung prompt</label>
+          <textarea id="promptInput" class="prompt-box" placeholder="Nhập câu lệnh, số CCCD, hộ chiếu, thẻ, MST, GPS hoặc câu hỏi tại đây..."></textarea>
         </div>
 
         <!-- Multimodal Dropzone for Invoices/Receipts -->
         <div class="input-group">
-          <label>ĐÍNH KÈM ẢNH HÓA ĐƠN / BIÊN LAI (MULTIMODAL):</label>
+          <span class="field-label" id="uploadLabel">Đính kèm ảnh hóa đơn hoặc biên lai</span>
           <div class="dropzone" id="dropzone">
-            <div id="dropzonePrompt">
-              <span style="font-size: 24px; display: block; margin-bottom: 4px;">📷</span>
-              <div class="dropzone-text">Kéo thả ảnh biên lai vào đây hoặc click để tải lên</div>
+            <button type="button" class="dropzone-trigger" id="dropzoneTrigger" aria-labelledby="uploadLabel">
+              <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span>Kéo thả ảnh biên lai vào đây hoặc chọn tệp</span>
+            </button>
+            <div id="imagePreviewWrapper" class="image-preview-wrapper" hidden>
+              <img id="imagePreview" src="" alt="Ảnh biên lai đã đính kèm">
+              <button type="button" class="btn-remove-img" id="btnRemoveImg" onclick="removeImage(event)" aria-label="Xóa ảnh đính kèm">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <line x1="4" y1="4" x2="12" y2="12"/>
+                  <line x1="12" y1="4" x2="4" y2="12"/>
+                </svg>
+              </button>
             </div>
-            <div id="imagePreviewWrapper" class="image-preview-wrapper" style="display: none;">
-              <img id="imagePreview" src="" alt="Receipt Preview">
-              <button class="btn-remove-img" onclick="removeImage(event)">✕</button>
-            </div>
-            <input type="file" id="fileInput" accept="image/*" style="display: none;">
+            <input type="file" id="fileInput" accept="image/*" class="sr-only" aria-labelledby="uploadLabel">
           </div>
         </div>
 
+        <div id="formFeedback" class="form-feedback" role="alert" hidden></div>
+
         <!-- Action Buttons -->
         <div class="action-buttons">
-          <button class="btn-primary" id="btnSend" onclick="executeRequest()">
-            <span>🚀</span>
-            <span>Gửi Tới AI Gateway</span>
+          <button type="button" class="btn-primary" id="btnSend" onclick="executeRequest()">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+            <span>Gửi tới AI Gateway</span>
           </button>
-          <button class="btn-secondary" onclick="clearAll()">Xóa</button>
+          <button type="button" class="btn-secondary" id="btnClear" onclick="clearAll()">Xóa</button>
         </div>
 
       </div>
     </section>
 
     <!-- Right Panel: Multi-Tier Inspector & Live Output -->
-    <section class="panel-card">
-      
+    <section class="panel-card" aria-label="Kết quả kiểm toán Gateway">
+
       <!-- Tabs Navigation Header -->
-      <div class="tabs-header">
-        <button class="tab-btn active" data-tab="tabOutput">🤖 AI Output</button>
-        <button class="tab-btn" data-tab="tabPii">🛡️ PII &amp; NĐ 13 Security</button>
-        <button class="tab-btn" data-tab="tabPerformance">⚡ Latency &amp; Cache</button>
-        <button class="tab-btn" data-tab="tabSelfCorrection">🔄 Self-Correction &amp; Repair</button>
+      <div class="tabs-header" role="tablist" aria-label="Chế độ xem kiểm toán">
+        <button type="button" class="tab-btn active" id="tabBtnOutput" role="tab" aria-selected="true" aria-controls="tabOutput" tabindex="0" data-tab="tabOutput">AI Output</button>
+        <button type="button" class="tab-btn" id="tabBtnPii" role="tab" aria-selected="false" aria-controls="tabPii" tabindex="-1" data-tab="tabPii">PII &amp; NĐ 13 Security</button>
+        <button type="button" class="tab-btn" id="tabBtnPerformance" role="tab" aria-selected="false" aria-controls="tabPerformance" tabindex="-1" data-tab="tabPerformance">Latency &amp; Cache</button>
+        <button type="button" class="tab-btn" id="tabBtnSelfCorrection" role="tab" aria-selected="false" aria-controls="tabSelfCorrection" tabindex="-1" data-tab="tabSelfCorrection">Self-Correction &amp; Repair</button>
       </div>
 
       <!-- Tab 1: AI Output -->
-      <div class="tab-content active" id="tabOutput">
-        
+      <div class="tab-content active" id="tabOutput" role="tabpanel" aria-labelledby="tabBtnOutput">
+
         <!-- Live Badges Strip -->
         <div class="metrics-strip">
-          <div id="badgeCache">
-            <span class="status-pill">⏳ CHƯA CÓ DỮ LIỆU</span>
+          <div class="metric-badge metric-badge--status" id="badgeCache">
+            <span class="metric-label">Trạng thái:</span>
+            <span class="metric-val" id="badgeCacheText">Chưa chạy</span>
           </div>
           <div class="metric-badge">
-            <span class="metric-label">LATENCY:</span>
+            <span class="metric-label">Latency</span>
             <span class="metric-val" id="metricLatency">-- ms</span>
           </div>
           <div class="metric-badge">
-            <span class="metric-label">PII REDACTED:</span>
+            <span class="metric-label">PII redacted</span>
             <span class="metric-val" id="metricPii">0</span>
           </div>
           <div class="metric-badge">
-            <span class="metric-label">JSON REPAIR:</span>
+            <span class="metric-label">JSON repair</span>
             <span class="metric-val" id="metricRepair">--</span>
           </div>
           <div class="metric-badge">
-            <span class="metric-label">SELF-CORRECTION:</span>
+            <span class="metric-label">Self-correction</span>
             <span class="metric-val" id="metricSelfCorrection">--</span>
           </div>
         </div>
 
         <!-- Text / Markdown Summary Section -->
-        <div style="margin-bottom: 18px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <h4 style="font-size: 13px; color: var(--text-secondary); margin-bottom: 0;">PHẢN HỒI VĂN BẢN &amp; BÁO CÁO (TEXT / MARKDOWN REPORT):</h4>
-            <button class="btn-download-md" id="btnDownloadMd" onclick="downloadMarkdownReport()" style="display: none;" title="Tải báo cáo dưới dạng file .md">
-              <span>📥</span>
-              <span>Tải Báo Cáo (.md)</span>
+        <div class="output-block">
+          <div class="section-toolbar">
+            <h3 class="section-heading">Phản hồi văn bản</h3>
+            <button type="button" class="btn-download-md" id="btnDownloadMd" onclick="downloadMarkdownReport()" hidden title="Tải báo cáo dưới dạng tệp .md">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Tải báo cáo (.md)</span>
             </button>
           </div>
-          <div class="diff-box" id="textSummaryBox" style="font-size: 13.5px; font-family: var(--font-sans); color: var(--text-primary); white-space: pre-wrap;">
-            Hãy nhập prompt và nhấn 'Gửi Tới AI Gateway' để xem kết quả trực tiếp từ mô hình AI.
-          </div>
+          <div class="diff-box diff-box--summary is-empty" id="textSummaryBox" aria-live="polite">Hãy nhập prompt và nhấn "Gửi tới AI Gateway" để xem kết quả trực tiếp từ mô hình.</div>
         </div>
 
         <!-- Structured Data Section -->
-        <div id="structuredDataSection" style="display: none;">
-          <h4 style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">DỮ LIỆU CẤU TRÚC (STRUCTURED DATA - VALID JSON):</h4>
+        <div id="structuredDataSection" hidden>
+          <h3 class="section-heading" style="margin-bottom: 8px;">Dữ liệu cấu trúc (JSON hợp lệ)</h3>
           <pre class="code-viewer" id="structuredJsonBox"></pre>
         </div>
 
       </div>
 
       <!-- Tab 2: PII Redaction & Security Inspector -->
-      <div class="tab-content" id="tabPii">
-        <h4 style="font-size: 13px; color: var(--text-secondary); margin-bottom: 12px;">SO SÁNH BẢO MẬT PII THEO NGHỊ ĐỊNH 13/2023/NĐ-CP (PRESIDIO):</h4>
-        
+      <div class="tab-content" id="tabPii" role="tabpanel" aria-labelledby="tabBtnPii" hidden>
+        <h3 class="section-heading" style="margin-bottom: 12px;">Đối chiếu PII theo Nghị định 13/2023/NĐ-CP (Presidio)</h3>
+
         <div class="diff-grid">
-          <div>
-            <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 600;">📥 RAW PROMPT GỐC (CHỨA PII NGUY CƠ CAO):</div>
+          <div class="diff-col">
+            <div class="diff-col-label">Prompt gốc (chứa PII)</div>
             <div class="diff-box" id="diffRawPrompt">--</div>
           </div>
-          <div>
-            <div style="font-size: 11px; color: var(--accent-cyan); margin-bottom: 6px; font-weight: 600;">🛡️ MASKED PROMPT GỬI CHO LLM:</div>
+          <div class="diff-col">
+            <div class="diff-col-label diff-col-label--masked">Prompt đã che PII gửi tới LLM</div>
             <div class="diff-box masked" id="diffMaskedPrompt">--</div>
           </div>
         </div>
 
-        <div id="redactedImgWrapper" style="display: none; margin-top: 18px;">
-          <h4 style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">ĐỐI CHIẾU ẢNH BIÊN LAI GỐC VS. ẢNH ĐÃ LÀM MỜ PII (NĐ 13/2023/NĐ-CP):</h4>
-          <div class="diff-grid" style="align-items: start;">
-            <div style="background: rgba(15, 23, 42, 0.6); padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); text-align: center;">
-              <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 600;">📷 ẢNH GỐC TẢI LÊN</div>
-              <img id="origImagePreview" src="" alt="Original Upload" style="max-height: 380px; max-width: 100%; border-radius: 6px; object-fit: contain;">
+        <div id="redactedImgWrapper" hidden style="margin-top: 16px;">
+          <h3 class="section-heading" style="margin-bottom: 10px;">Đối chiếu ảnh gốc và ảnh đã làm mờ PII</h3>
+          <div class="diff-grid">
+            <div class="image-compare-frame">
+              <div class="diff-col-label">Ảnh gốc tải lên</div>
+              <img id="origImagePreview" src="" alt="Ảnh biên lai gốc tải lên">
             </div>
-            <div style="background: rgba(15, 23, 42, 0.6); padding: 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.3); text-align: center;">
-              <div style="font-size: 11px; color: var(--accent-red); margin-bottom: 8px; font-weight: 600;">🛡️ ẢNH ĐÃ BÔI ĐEN PII (PRESIDIO REDACTED)</div>
-              <img id="redactedImagePreview" src="" alt="Redacted Image Preview" style="max-height: 380px; max-width: 100%; border-radius: 6px; object-fit: contain; box-shadow: 0 0 15px rgba(239, 68, 68, 0.15);">
+            <div class="image-compare-frame image-compare-frame--redacted">
+              <div class="diff-col-label diff-col-label--redacted">Ảnh đã che PII (Presidio Redacted)</div>
+              <img id="redactedImagePreview" src="" alt="Ảnh biên lai đã làm mờ PII">
             </div>
           </div>
         </div>
       </div>
 
       <!-- Tab 3: Latency & Cache Performance -->
-      <div class="tab-content" id="tabPerformance">
-        <h4 style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">THỐNG KÊ HIỆU NĂNG &amp; SEMANTIC PROMPT CACHING:</h4>
-        
-        <div class="step-card">
-          <div class="step-icon">⚡</div>
-          <div class="step-info">
-            <h4>Trạng Thái Semantic Vector Cache</h4>
-            <p id="perfCacheHit">Chưa thực hiện truy vấn.</p>
-          </div>
-        </div>
+      <div class="tab-content" id="tabPerformance" role="tabpanel" aria-labelledby="tabBtnPerformance" hidden>
+        <h3 class="section-heading">Hiệu năng và Semantic Prompt Caching</h3>
 
-        <div class="step-card">
-          <div class="step-icon">⏱️</div>
-          <div class="step-info">
-            <h4>Thời Gian Xử Lý Tại Gateway</h4>
-            <p id="perfGatewayLatency">-- ms</p>
+        <dl class="telemetry-list">
+          <div class="telemetry-row">
+            <dt class="telemetry-key">Trạng thái Semantic Vector Cache</dt>
+            <dd class="telemetry-val" id="perfCacheHit">Chưa thực hiện truy vấn.</dd>
           </div>
-        </div>
-
-        <div class="step-card">
-          <div class="step-icon">🌐</div>
-          <div class="step-info">
-            <h4>Tổng Thời Gian Roundtrip Client-Server</h4>
-            <p id="perfNetworkRoundtrip">-- ms</p>
+          <div class="telemetry-row">
+            <dt class="telemetry-key">Thời gian xử lý tại Gateway</dt>
+            <dd class="telemetry-val" id="perfGatewayLatency">-- ms</dd>
           </div>
-        </div>
+          <div class="telemetry-row">
+            <dt class="telemetry-key">Tổng thời gian roundtrip client-server</dt>
+            <dd class="telemetry-val" id="perfNetworkRoundtrip">-- ms</dd>
+          </div>
+        </dl>
       </div>
 
       <!-- Tab 4: 3-Step Self-Correction & JSON Auto-Repair -->
-      <div class="tab-content" id="tabSelfCorrection">
-        <h4 style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">KIỂM TOÁN CHẤT LƯỢNG ĐẦU RA (SELF-CORRECTION &amp; AUTO-REPAIR):</h4>
+      <div class="tab-content" id="tabSelfCorrection" role="tabpanel" aria-labelledby="tabBtnSelfCorrection" hidden>
+        <h3 class="section-heading">Kiểm toán chất lượng đầu ra (Self-Correction &amp; Auto-Repair)</h3>
 
-        <div class="step-card">
-          <div class="step-icon">🔄</div>
-          <div class="step-info">
-            <h4>3-Step Reflection Loop (Schema &rarr; Grounding &rarr; Math Logic)</h4>
-            <p id="selfCorrectionStatus">Chưa thực hiện đánh giá.</p>
+        <dl class="telemetry-list">
+          <div class="telemetry-row">
+            <dt class="telemetry-key">3-Step Reflection Loop (Schema &rarr; Grounding &rarr; Math Logic)</dt>
+            <dd class="telemetry-val" id="selfCorrectionStatus">Chưa thực hiện đánh giá.</dd>
           </div>
-        </div>
-
-        <div class="step-card">
-          <div class="step-icon">🛠️</div>
-          <div class="step-info">
-            <h4>Structured JSON Auto-Repair Middleware</h4>
-            <p id="jsonRepairStatus">Chưa phát hiện lỗi cú pháp.</p>
+          <div class="telemetry-row">
+            <dt class="telemetry-key">Structured JSON Auto-Repair Middleware</dt>
+            <dd class="telemetry-val" id="jsonRepairStatus">Chưa phát hiện lỗi cú pháp.</dd>
           </div>
-        </div>
+        </dl>
       </div>
 
     </section>
