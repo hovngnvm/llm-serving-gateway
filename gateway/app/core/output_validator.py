@@ -3,7 +3,7 @@
 import json
 from typing import Any, Literal
 import json_repair
-from pydantic import BaseModel, Field, model_validator, ValidationError
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator, ValidationError
 from gateway.app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -14,6 +14,8 @@ FLOAT_TOLERANCE = 0.01
 class FinancialTransactionSchema(BaseModel):
     """Schema for extracted financial transactions."""
 
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
     transaction_type: str | None = Field(default="TRANSACTION")
     amount: float | None = Field(default=None, ge=0.0)
     currency: Literal["VND", "USD", "EUR", "JPY", ""] | None = "VND"
@@ -22,8 +24,8 @@ class FinancialTransactionSchema(BaseModel):
     receiver_name: str | None = None
     receiver_account: str | None = None
     subtotal: float | None = Field(default=None, ge=0.0)
-    tax: float | None = Field(default=None, ge=0.0)
-    total: float | None = Field(default=None, ge=0.0)
+    tax: float | None = Field(default=None, ge=0.0, validation_alias=AliasChoices("tax", "tax_amount"))
+    total: float | None = Field(default=None, ge=0.0, validation_alias=AliasChoices("total", "total_amount"))
 
     @model_validator(mode="after")
     def verify_math_balance(self) -> "FinancialTransactionSchema":
@@ -58,16 +60,20 @@ class OutputValidator:
         if cleaned.startswith("{") or cleaned.startswith("["):
             return cleaned
 
-        # Scan for first opening bracket and last closing bracket for unfenced conversational responses
+        # Scan for opening/closing brackets (allowing truncated JSON for json_repair)
         first_brace = cleaned.find("{")
         last_brace = cleaned.rfind("}")
-        if first_brace != -1 and last_brace > first_brace:
-            return cleaned[first_brace:last_brace + 1].strip()
+        if first_brace != -1:
+            if last_brace > first_brace:
+                return cleaned[first_brace:last_brace + 1].strip()
+            return cleaned[first_brace:].strip()
 
         first_bracket = cleaned.find("[")
         last_bracket = cleaned.rfind("]")
-        if first_bracket != -1 and last_bracket > first_bracket:
-            return cleaned[first_bracket:last_bracket + 1].strip()
+        if first_bracket != -1:
+            if last_bracket > first_bracket:
+                return cleaned[first_bracket:last_bracket + 1].strip()
+            return cleaned[first_bracket:].strip()
 
         return None
 

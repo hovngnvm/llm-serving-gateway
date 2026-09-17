@@ -48,7 +48,7 @@ class IntentRouter:
                 "mbbank", "acb", "vpbank", "bidv", "vietinbank", "tpbank", "vnpay", "momo",
             ],
             regex_patterns=[
-                r"\b\d{1,3}(?:[.,]\d{3})*\s*(?:vnd|đ|dong|nghìn|triệu|k)\b",
+                r"\b\d{1,3}(?:[.,]\d{3})*\s*(?:vnd|vnđ|đ|dong|đồng|nghìn|triệu)\b",
                 r"(?i)\b(?:stk|tk|số thẻ)[:\s]*\d{8,19}\b",
             ],
             priority=FINANCIAL_ADAPTER_PRIORITY,
@@ -66,11 +66,19 @@ class IntentRouter:
         priority: int = DEFAULT_ADAPTER_PRIORITY,
     ) -> bool:
         """Register or update a LoRA adapter routing rule at runtime."""
+        new_regexes = regex_patterns or []
+        if target_model in self.rules:
+            existing = self.rules[target_model]
+            keywords = list(dict.fromkeys([*existing.keywords, *(k.lower() for k in keywords)]))
+            new_regexes = list(dict.fromkeys([*existing.regex_patterns, *new_regexes]))
+            description = description or existing.description
+            priority = max(existing.priority, priority)
+
         self.rules[target_model] = DomainIntentRule(
             target_model=target_model,
             description=description,
             keywords=keywords,
-            regex_patterns=regex_patterns or [],
+            regex_patterns=new_regexes,
             strategy=strategy,
             priority=priority,
         )
@@ -95,7 +103,14 @@ class IntentRouter:
                     desc = intent_cfg.get("description", f"Auto-discovered adapter from {pipeline_name}")
                     keywords = intent_cfg.get("keywords", [])
                     regex_patterns = intent_cfg.get("regex_patterns", [])
-                    self.register_adapter(adapter_name, desc, keywords, regex_patterns)
+                    priority = int(intent_cfg.get("priority", DEFAULT_ADAPTER_PRIORITY))
+                    self.register_adapter(
+                        adapter_name,
+                        desc,
+                        keywords,
+                        regex_patterns,
+                        priority=priority,
+                    )
                     discovered_count += 1
             except Exception as e:
                 logger.warning(f"Failed to auto-discover manifest {manifest_file}: {e}")
