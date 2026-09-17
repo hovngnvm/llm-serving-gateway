@@ -17,7 +17,11 @@ Features include:
 
 The gateway redacts 17 Decree 13 personal data entity types across text and multimodal OCR attachments inside the Web Playground (`:8080/playground`), verifying arithmetic consistency on extracted financial JSON before delivery.
 
-![AI Gateway Web Playground and Decree 13 Security Cockpit](docs/images/gateway_security_cockpit.png)
+![AI Gateway Web Playground](docs/images/ui_playground_overview.png)
+
+### Decree 13 PII redaction diff
+
+![Decree 13 PII redaction diff inspector](docs/images/ui_pii_redaction_tab.png)
 
 ### End-to-end request trace
 
