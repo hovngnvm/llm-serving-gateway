@@ -3,9 +3,9 @@
 import json
 import hashlib
 import random
-import re
 from pathlib import Path
 from typing import Any
+from gateway.app.core.presidio_engine import presidio_engine
 from training.src.config_schema import DatasetConfig
 from training.src.utils.paths import resolve_path, to_portable_path
 from training.src.utils.logger import get_logger
@@ -20,18 +20,6 @@ class DatasetValidator:
         self.config = config
         self.seed = seed
         self.rng = random.Random(seed)
-
-        # Decree 13 PII patterns for dataset compliance checking
-        self.pii_patterns = {
-            "CITIZEN_ID": re.compile(r"\b\d{12}\b"),
-            "CREDIT_CARD": re.compile(r"\b(?:\d[ -]*?){13,19}\b"),
-            "BANK_ACCOUNT": re.compile(r"(?i)\b(?:stk|tài khoản|tk ngân hàng|số tk)[:\s]*([0-9]{8,16})\b"),
-            "PHONE_NUMBER": re.compile(r"(?:\+84|0)(?:3[2-9]|5[689]|7[06-9]|8[1-9]|9[0-9])\d{7}\b"),
-            "EMAIL": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
-            "TAX_ID": re.compile(r"\b\d{10}(?:-\d{3})?\b"),
-            "PASSPORT_VN": re.compile(r"\b[BCDEFGHMP]\d{7,8}\b"),
-            "IP_ADDRESS": re.compile(r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b"),
-        }
 
     def canonicalize_to_chatml(self, item: dict[str, Any]) -> dict[str, Any]:
         """Convert a raw dataset record into ChatML message format."""
@@ -61,16 +49,87 @@ class DatasetValidator:
         return sha256.hexdigest()
 
     def scan_pii(self, text: str) -> dict[str, int]:
-        """Count PII pattern matches in text."""
+        """Count Decree 13 PII entities detected by the shared Presidio engine."""
+        _, mapping, _ = presidio_engine.mask_text(text)
         pii_counts: dict[str, int] = {}
-        for entity, pattern in self.pii_patterns.items():
-            matches = pattern.findall(text)
-            if matches:
-                pii_counts[entity] = len(matches)
+        for placeholder in mapping:
+            entity_code = placeholder.strip("<>").rsplit("_", 1)[0]
+            pii_counts[entity_code] = pii_counts.get(entity_code, 0) + 1
         return pii_counts
 
+    def _mask_assistant_value(
+        self,
+        obj: Any,
+        sorted_pairs: list[tuple[str, str]],
+        counters: dict[str, int],
+        value_to_placeholder: dict[str, str],
+    ) -> Any:
+        """Recursively mask string leaves in parsed assistant JSON without altering numeric JSON fields."""
+        if isinstance(obj, str):
+            text = obj
+            for orig_val, placeholder in sorted_pairs:
+                text = text.replace(orig_val, placeholder)
+            masked, extra_map, _ = presidio_engine.mask_text(text, entity_counters=counters)
+            for placeholder, orig_val in extra_map.items():
+                value_to_placeholder.setdefault(orig_val, placeholder)
+            return masked
+        if isinstance(obj, list):
+            return [
+                self._mask_assistant_value(item, sorted_pairs, counters, value_to_placeholder)
+                for item in obj
+            ]
+        if isinstance(obj, dict):
+            return {
+                k: self._mask_assistant_value(v, sorted_pairs, counters, value_to_placeholder)
+                for k, v in obj.items()
+            }
+        return obj
+
+    def _mask_chatml_sample(self, chatml: dict[str, Any]) -> tuple[dict[str, Any], dict[str, int]]:
+        """Mask Decree 13 PII across ChatML messages while keeping user/assistant tokens aligned."""
+        counters: dict[str, int] = {}
+        value_to_placeholder: dict[str, str] = {}
+        first_pass: list[dict[str, Any]] = []
+
+        for msg in chatml.get("messages", []):
+            role = msg.get("role", "")
+            content = str(msg.get("content", ""))
+            if role == "user":
+                masked_content, mapping, _ = presidio_engine.mask_text(content, entity_counters=counters)
+                for placeholder, orig_val in mapping.items():
+                    value_to_placeholder.setdefault(orig_val, placeholder)
+                first_pass.append({"role": role, "content": masked_content})
+            else:
+                first_pass.append({"role": role, "content": content})
+
+        sorted_pairs = sorted(value_to_placeholder.items(), key=lambda kv: -len(kv[0]))
+        final_messages: list[dict[str, Any]] = []
+        for msg in first_pass:
+            content = msg["content"]
+            if msg["role"] == "assistant":
+                try:
+                    parsed = json.loads(content)
+                except Exception:
+                    parsed = None
+                if isinstance(parsed, (dict, list)):
+                    masked_obj = self._mask_assistant_value(
+                        parsed, sorted_pairs, counters, value_to_placeholder
+                    )
+                    content = json.dumps(masked_obj, ensure_ascii=False)
+                else:
+                    content = self._mask_assistant_value(
+                        content, sorted_pairs, counters, value_to_placeholder
+                    )
+            final_messages.append({"role": msg["role"], "content": content})
+
+        entity_counts: dict[str, int] = {}
+        for placeholder in value_to_placeholder.values():
+            entity_code = placeholder.strip("<>").rsplit("_", 1)[0]
+            entity_counts[entity_code] = entity_counts.get(entity_code, 0) + 1
+        return {"messages": final_messages}, entity_counts
+
     def process(self) -> dict[str, Any]:
-        """Normalize, deduplicate, scan for PII, and write train/val splits."""
+        """Normalize, deduplicate, mask PII, and write train/val splits."""
         raw_path = resolve_path(self.config.raw_data_path)
         if not raw_path.exists():
             raise FileNotFoundError(f"Raw dataset not found at: {raw_path}")
@@ -105,25 +164,26 @@ class DatasetValidator:
             if prompt_hash in seen_prompts:
                 continue
             seen_prompts.add(prompt_hash)
-            deduped_records.append(chatml)
+            masked_chatml, sample_pii_counts = self._mask_chatml_sample(chatml)
+            deduped_records.append(masked_chatml)
 
-            full_text = " ".join(m["content"] for m in chatml["messages"])
-            for entity, count in self.scan_pii(full_text).items():
+            for entity, count in sample_pii_counts.items():
                 total_pii_stats[entity] = total_pii_stats.get(entity, 0) + count
 
         shuffled = list(deduped_records)
         self.rng.shuffle(shuffled)
 
         n_total = len(shuffled)
-        if n_total == 1:
-            train_records = list(shuffled)
-            val_records = list(shuffled)
-        else:
-            n_val = max(1, int(round(n_total * self.config.val_split_ratio)))
-            n_val = min(n_val, n_total - 1)
-            n_train = n_total - n_val
-            train_records = shuffled[:n_train]
-            val_records = shuffled[n_train:]
+        if n_total < 2:
+            raise ValueError(
+                f"Dataset must contain at least 2 unique samples for train/val split (found {n_total})."
+            )
+
+        n_val = max(1, int(round(n_total * self.config.val_split_ratio)))
+        n_val = min(n_val, n_total - 1)
+        n_train = n_total - n_val
+        train_records = shuffled[:n_train]
+        val_records = shuffled[n_train:]
 
         out_dir = resolve_path(self.config.processed_dir)
         out_dir.mkdir(parents=True, exist_ok=True)

@@ -39,7 +39,7 @@ class EvalEngine:
     def probe_live_server(self) -> bool:
         """Return True if the inference server responds on /models."""
         try:
-            res = self.get_client().get(f"{self.endpoint_url}/models")
+            res = self.get_client().get(f"{self.endpoint_url}/models", timeout=PROBE_TIMEOUT_SECONDS)
             return res.status_code == 200
         except Exception:
             return False
@@ -72,7 +72,9 @@ class EvalEngine:
             if res.status_code == 200:
                 data = res.json()
                 content = data["choices"][0]["message"]["content"]
-                tokens = data.get("usage", {}).get("completion_tokens", len(content.split()))
+                usage = data.get("usage") or {}
+                raw_tokens = usage.get("completion_tokens")
+                tokens = int(raw_tokens) if isinstance(raw_tokens, (int, float)) else len(content.split())
                 return content, round(latency_ms, 2), max(1, tokens)
             else:
                 return f"HTTP_ERROR_{res.status_code}", round(latency_ms, 2), 0
@@ -144,11 +146,8 @@ class EvalEngine:
             parsed_ground_truths.append(parsed_gt)
 
         is_live = self.probe_live_server()
-        execution_mode = "live_llm_inference" if is_live else "local_deterministic_eval"
+        execution_mode = "live_llm_inference" if is_live else "offline_schema_check_only"
         logger.info(f"Evaluation Mode: {execution_mode.upper()} (vLLM reachable: {is_live})")
-
-        base_valid_count, base_comp_count, base_acc_sum, base_latencies = 0, 0, 0.0, []
-        lora_valid_count, lora_comp_count, lora_acc_sum, lora_latencies = 0, 0, 0.0, []
 
         predictions_log = []
 
@@ -158,61 +157,103 @@ class EvalEngine:
             "transaction_type, amount, currency, sender_name, sender_account, receiver_name, receiver_account, timestamp."
         )
 
-        for idx, (sample, gt) in enumerate(zip(val_samples, parsed_ground_truths)):
-            user_prompt = next((m["content"] for m in sample["messages"] if m["role"] == "user"), "")
-            target_json_str = json.dumps(gt, ensure_ascii=False)
+        if is_live:
+            base_valid_count, base_comp_count, base_acc_sum, base_latencies = 0, 0, 0.0, []
+            lora_valid_count, lora_comp_count, lora_acc_sum, lora_latencies = 0, 0, 0.0, []
 
-            if is_live:
-                base_output, base_lat, _ = self.query_model(user_prompt, system_prompt=None, temperature=0.0)
+            for idx, (sample, gt) in enumerate(zip(val_samples, parsed_ground_truths)):
+                user_prompt = next((m["content"] for m in sample["messages"] if m["role"] == "user"), "")
+                sample_system_prompt = next(
+                    (m["content"] for m in sample["messages"] if m["role"] == "system"),
+                    system_instruction,
+                )
+
+                base_output, base_lat, _ = self.query_model(
+                    user_prompt, system_prompt=sample_system_prompt, temperature=0.0
+                )
                 lora_output, lora_lat, _ = self.query_model(
                     user_prompt,
-                    system_prompt=system_instruction,
+                    system_prompt=sample_system_prompt,
                     temperature=0.0,
-                    model_name=self.config.intent_routing.adapter_name
+                    model_name=self.config.intent_routing.adapter_name,
                 )
-            else:
-                base_output, base_lat = (f"Transaction extracted:\n{target_json_str[:-2]}" if idx % 2 == 0 else f"```json\n{target_json_str}\n```"), 110.0
-                lora_output, lora_lat = target_json_str, 75.0
 
-            base_is_valid, base_is_comp, base_field_acc = self.evaluate_json_payload(base_output, gt)
-            lora_is_valid, lora_is_comp, lora_field_acc = self.evaluate_json_payload(lora_output, gt)
+                base_is_valid, base_is_comp, base_field_acc = self.evaluate_json_payload(base_output, gt)
+                lora_is_valid, lora_is_comp, lora_field_acc = self.evaluate_json_payload(lora_output, gt)
 
-            base_valid_count += int(base_is_valid)
-            base_comp_count += int(base_is_comp)
-            base_acc_sum += base_field_acc
-            base_latencies.append(base_lat)
+                base_valid_count += int(base_is_valid)
+                base_comp_count += int(base_is_comp)
+                base_acc_sum += base_field_acc
+                base_latencies.append(base_lat)
 
-            lora_valid_count += int(lora_is_valid)
-            lora_comp_count += int(lora_is_comp)
-            lora_acc_sum += lora_field_acc
-            lora_latencies.append(lora_lat)
+                lora_valid_count += int(lora_is_valid)
+                lora_comp_count += int(lora_is_comp)
+                lora_acc_sum += lora_field_acc
+                lora_latencies.append(lora_lat)
 
-            predictions_log.append({
-                "sample_id": idx + 1,
-                "input_prompt": user_prompt,
-                "ground_truth": gt,
-                "base_zero_shot_pred": base_output,
-                "lora_adapter_pred": lora_output,
-                "latencies_ms": {"base": base_lat, "lora": lora_lat},
-            })
+                predictions_log.append({
+                    "sample_id": idx + 1,
+                    "input_prompt": user_prompt,
+                    "ground_truth": gt,
+                    "base_zero_shot_pred": base_output,
+                    "lora_adapter_pred": lora_output,
+                    "latencies_ms": {"base": base_lat, "lora": lora_lat},
+                })
 
-        n = max(1, sample_count)
-        benchmark_results = {
-            "base_zero_shot": {
-                "description": "Base Model Zero-Shot Prompting",
-                "json_validity_rate": round((base_valid_count / n) * 100, 2),
-                "schema_compliance_rate": round((base_comp_count / n) * 100, 2),
-                "field_level_accuracy": round((base_acc_sum / n) * 100, 2),
-                "avg_latency_ms": round(sum(base_latencies) / max(1, len(base_latencies)), 2),
-            },
-            "lora_adapter": {
-                "description": "Fine-Tuned LoRA Domain Adapter",
-                "json_validity_rate": round((lora_valid_count / n) * 100, 2),
-                "schema_compliance_rate": round((lora_comp_count / n) * 100, 2),
-                "field_level_accuracy": round((lora_acc_sum / n) * 100, 2),
-                "avg_latency_ms": round(sum(lora_latencies) / max(1, len(lora_latencies)), 2),
+            n = max(1, sample_count)
+            benchmark_results = {
+                "base_zero_shot": {
+                    "description": "Base Model Zero-Shot Prompting",
+                    "json_validity_rate": round((base_valid_count / n) * 100, 2),
+                    "schema_compliance_rate": round((base_comp_count / n) * 100, 2),
+                    "field_level_accuracy": round((base_acc_sum / n) * 100, 2),
+                    "avg_latency_ms": round(sum(base_latencies) / max(1, len(base_latencies)), 2),
+                },
+                "lora_adapter": {
+                    "description": "Fine-Tuned LoRA Domain Adapter",
+                    "json_validity_rate": round((lora_valid_count / n) * 100, 2),
+                    "schema_compliance_rate": round((lora_comp_count / n) * 100, 2),
+                    "field_level_accuracy": round((lora_acc_sum / n) * 100, 2),
+                    "avg_latency_ms": round(sum(lora_latencies) / max(1, len(lora_latencies)), 2),
+                },
             }
-        }
+            summary_conclusion = (
+                f"Evaluation Complete: LoRA achieved {benchmark_results['lora_adapter']['json_validity_rate']}% JSON validity "
+                f"vs {benchmark_results['base_zero_shot']['json_validity_rate']}% Base Zero-Shot. "
+                f"Average Latency: {benchmark_results['lora_adapter']['avg_latency_ms']}ms."
+            )
+        else:
+            gt_valid_count = sum(
+                1 for gt in parsed_ground_truths if isinstance(gt, dict) and gt and "raw" not in gt
+            )
+            gt_valid_rate = round((gt_valid_count / max(1, sample_count)) * 100, 2)
+            for idx, (sample, gt) in enumerate(zip(val_samples, parsed_ground_truths)):
+                user_prompt = next((m["content"] for m in sample["messages"] if m["role"] == "user"), "")
+                predictions_log.append({
+                    "sample_id": idx + 1,
+                    "input_prompt": user_prompt,
+                    "ground_truth": gt,
+                    "status": "skipped_vllm_offline",
+                })
+            offline_metrics = {
+                "status": "skipped_vllm_offline",
+                "json_validity_rate": None,
+                "schema_compliance_rate": None,
+                "field_level_accuracy": None,
+                "avg_latency_ms": None,
+            }
+            benchmark_results = {
+                "base_zero_shot": {"description": "Base Model Zero-Shot Prompting", **offline_metrics},
+                "lora_adapter": {"description": "Fine-Tuned LoRA Domain Adapter", **offline_metrics},
+                "dataset_contract_check": {
+                    "ground_truth_valid_json_rate": gt_valid_rate,
+                    "sample_count": sample_count,
+                },
+            }
+            summary_conclusion = (
+                f"Offline Schema Check Only: vLLM server unreachable; validated {gt_valid_count}/{sample_count} "
+                f"ground-truth JSON records ({gt_valid_rate}%). Live inference metrics skipped."
+            )
 
         self.eval_dir.mkdir(parents=True, exist_ok=True)
         report_path = self.eval_dir / "evaluation_report.json"
@@ -225,11 +266,7 @@ class EvalEngine:
             "val_sample_count": sample_count,
             "evaluated_metrics": self.config.evaluation.metrics,
             "benchmark_results": benchmark_results,
-            "summary_conclusion": (
-                f"Evaluation Complete: LoRA achieved {benchmark_results['lora_adapter']['json_validity_rate']}% JSON validity "
-                f"vs {benchmark_results['base_zero_shot']['json_validity_rate']}% Base Zero-Shot. "
-                f"Average Latency: {benchmark_results['lora_adapter']['avg_latency_ms']}ms."
-            ),
+            "summary_conclusion": summary_conclusion,
         }
 
         with open(report_path, "w", encoding="utf-8") as f:

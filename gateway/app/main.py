@@ -1,6 +1,7 @@
 """FastAPI gateway entrypoint and web playground."""
 
 import copy
+import hashlib
 import time
 import uuid
 from typing import Any
@@ -117,6 +118,38 @@ async def list_available_models() -> dict[str, Any]:
     }
 
 
+def _unmask_nested(obj: Any, mapping: dict[str, str]) -> Any:
+    """Recursively restore PII placeholders inside strings, dicts, and lists."""
+    if not mapping:
+        return obj
+    if isinstance(obj, str):
+        return presidio_engine.unmask_text(obj, mapping)
+    if isinstance(obj, list):
+        return [_unmask_nested(item, mapping) for item in obj]
+    if isinstance(obj, dict):
+        return {k: _unmask_nested(v, mapping) for k, v in obj.items()}
+    return obj
+
+
+def _unmask_formats(masked_formats: dict[str, Any], mapping: dict[str, str]) -> dict[str, Any]:
+    """Return a copy of masked formats with only LLM output fields unmasked (keeping masked_prompt masked)."""
+    out = dict(masked_formats)
+    if "structured_data" in out:
+        out["structured_data"] = _unmask_nested(out["structured_data"], mapping)
+    for key in ("text_summary", "markdown_report"):
+        if key in out:
+            out[key] = presidio_engine.unmask_text(out[key], mapping)
+    return out
+
+
+def _audit_formats(masked_formats: dict[str, Any]) -> dict[str, Any]:
+    """Return an audit-safe copy of masked formats with raw base64 images omitted."""
+    out = dict(masked_formats)
+    if "redacted_image_base64" in out:
+        out["redacted_image_base64"] = "[REDACTED_IMAGE_OMITTED]"
+    return out
+
+
 @app.post("/v1/chat/completions", dependencies=[Depends(verify_api_key)])
 async def chat_completions(
     request_data: ChatCompletionRequest,
@@ -131,9 +164,10 @@ async def chat_completions(
     masked_user_prompt = ""
     active_user_prompt = ""
     active_system_prompt = ""
-    raw_image_b64 = ""
+    raw_images_b64: list[str] = []
     masked_messages = []
     pii_mapping: dict[str, str] = {}
+    request_entity_counters: dict[str, int] = {}
     total_pii_count = 0
 
     for msg in request_data.messages:
@@ -142,7 +176,9 @@ async def chat_completions(
         if role == "system" and isinstance(content, str):
             active_system_prompt = content
         if isinstance(content, str):
-            masked_text, m_map, cnt = presidio_engine.mask_text(content)
+            masked_text, m_map, cnt = presidio_engine.mask_text(
+                content, entity_counters=request_entity_counters
+            )
             pii_mapping.update(m_map)
             total_pii_count += cnt
             if role == "user":
@@ -151,29 +187,30 @@ async def chat_completions(
                 active_user_prompt = content
             masked_messages.append({"role": role, "content": masked_text})
         elif isinstance(content, list):
-            new_parts = []
-            text_parts = []
+            raw_text_parts = []
+            masked_text_parts = []
             for part in content:
                 if isinstance(part, dict) and part.get("type") == "text":
                     text_val = part.get("text", "")
-                    masked_text, m_map, cnt = presidio_engine.mask_text(text_val)
+                    masked_text, m_map, cnt = presidio_engine.mask_text(
+                        text_val, entity_counters=request_entity_counters
+                    )
                     pii_mapping.update(m_map)
                     total_pii_count += cnt
-                    raw_prompt += text_val + "\n"
                     if role == "user":
+                        raw_prompt += text_val + "\n"
                         masked_user_prompt += masked_text + "\n"
-                    text_parts.append(text_val)
-                    new_parts.append({"type": "text", "text": masked_text})
+                    raw_text_parts.append(text_val)
+                    masked_text_parts.append(masked_text)
                 elif isinstance(part, dict) and part.get("type") == "image_url":
-                    new_parts.append(part)
                     img_url = part.get("image_url", {}).get("url", "")
                     if "base64" in img_url:
-                        raw_image_b64 = img_url
-                else:
-                    new_parts.append(part)
-            if role == "user" and text_parts:
-                active_user_prompt = " ".join(text_parts)
-            masked_messages.append({"role": role, "content": new_parts})
+                        raw_images_b64.append(img_url)
+            if role == "user" and raw_text_parts:
+                active_user_prompt = " ".join(raw_text_parts)
+            joined_masked = "\n".join(t for t in masked_text_parts if t)
+            if joined_masked:
+                masked_messages.append({"role": role, "content": joined_masked})
         else:
             masked_messages.append({"role": role, "content": str(content)})
 
@@ -181,43 +218,71 @@ async def chat_completions(
     masked_user_prompt = masked_user_prompt.strip()
     active_user_prompt = active_user_prompt.strip() or raw_prompt
 
-    is_safe, violation_msg = guardrails_engine.validate_input(raw_prompt)
+    redacted_image_preview = ""
+    ocr_masked_text_parts: list[str] = []
+    if raw_images_b64:
+        ocr_entity_counters: dict[str, int] = {}
+        for img_b64 in raw_images_b64:
+            img_preview, img_ocr_text, img_mapping, img_pii_count = presidio_engine.process_multimodal_ocr(
+                img_b64, entity_counters=ocr_entity_counters
+            )
+            if img_preview and not redacted_image_preview:
+                redacted_image_preview = img_preview
+            pii_mapping.update(img_mapping)
+            total_pii_count += img_pii_count
+            if img_ocr_text:
+                ocr_masked_text_parts.append(img_ocr_text)
+
+    ocr_masked_text = "\n".join(ocr_masked_text_parts).strip()
+    if ocr_masked_text:
+        ocr_block = f"\n\n--- OCR EXTRACTED TEXT (SANITIZED) ---\n{ocr_masked_text}"
+        if masked_messages and masked_messages[-1]["role"] == "user":
+            masked_messages[-1]["content"] = f"{masked_messages[-1]['content']}{ocr_block}"
+        else:
+            masked_messages.append({"role": "user", "content": f"Extract invoice:{ocr_block}"})
+    elif not masked_messages:
+        masked_messages.append({"role": "user", "content": "Extract document details."})
+
+    guardrails_input = "\n".join(part for part in (raw_prompt, ocr_masked_text) if part)
+    is_safe, violation_msg = guardrails_engine.validate_input(guardrails_input)
     if not is_safe:
         raise HTTPException(status_code=400, detail=violation_msg)
 
+    routing_prompt = "\n".join(part for part in (active_user_prompt, ocr_masked_text) if part)
     route_decision = intent_router.resolve_model(
-        prompt=active_user_prompt,
+        prompt=routing_prompt,
         requested_model=request_data.model,
     )
     resolved_model = route_decision["target_model"]
     logger.info(f"Route Decision: {route_decision['reason']}")
 
-    cached_payload = await semantic_cache.get(active_user_prompt)
-    if cached_payload and not raw_image_b64:
+    is_multi_turn = len([m for m in request_data.messages if m.role != "system"]) > 1
+    can_use_cache = (not raw_images_b64) and (not is_multi_turn) and bool(masked_user_prompt)
+    sys_hash = hashlib.sha256(active_system_prompt.encode("utf-8")).hexdigest()[:12]
+    cache_scope = f"{resolved_model or settings.vllm_model_name}:{sys_hash}"
+
+    cached_payload = await semantic_cache.get(masked_user_prompt, scope_key=cache_scope) if can_use_cache else None
+    if cached_payload and can_use_cache:
         execution_time_ms = (time.time() - start_time) * 1000
         # ponytail: unmask dynamically with current session mapping; never leak previous users' PII
         hit_response = copy.deepcopy(cached_payload)
         hit_response["request_id"] = request_id
         hit_response["meta"]["cached_hit"] = True
         hit_response["meta"]["execution_time_ms"] = round(execution_time_ms, 2)
-        hit_response["meta"]["model_id"] = resolved_model
+        cached_model_id = hit_response["meta"].get("model_id") or resolved_model
+        hit_response["meta"]["model_id"] = cached_model_id
+        cached_formats = dict(hit_response.get("formats", {}))
         if "formats" in hit_response:
-            hit_response["formats"]["masked_prompt"] = masked_user_prompt
-            if "text_summary" in hit_response["formats"]:
-                hit_response["formats"]["text_summary"] = presidio_engine.unmask_text(
-                    hit_response["formats"]["text_summary"], pii_mapping
-                )
-            if "markdown_report" in hit_response["formats"]:
-                hit_response["formats"]["markdown_report"] = presidio_engine.unmask_text(
-                    hit_response["formats"]["markdown_report"], pii_mapping
-                )
+            cached_formats["masked_prompt"] = masked_user_prompt
+            hit_response["formats"] = _unmask_formats(cached_formats, pii_mapping)
+        audit_formats = _audit_formats(cached_formats)
         background_tasks.add_task(
             neon_audit_logger.log_request,
             request_id=request_id,
             client_ip=client_ip,
-            masked_prompt=raw_prompt,
-            model_id=resolved_model,
-            response_formats=hit_response.get("formats", {}),
+            masked_prompt=masked_user_prompt,
+            model_id=cached_model_id,
+            response_formats=audit_formats,
             pii_count=total_pii_count,
             cached_hit=True,
             execution_time_ms=execution_time_ms,
@@ -225,24 +290,7 @@ async def chat_completions(
         )
         return hit_response
 
-    redacted_image_preview = ""
-    ocr_masked_text = ""
-    if raw_image_b64:
-        redacted_image_preview, ocr_masked_text, ocr_mapping, ocr_pii_count = presidio_engine.process_multimodal_ocr(raw_image_b64)
-        pii_mapping.update(ocr_mapping)
-        total_pii_count += ocr_pii_count
-
-        if ocr_masked_text:
-            ocr_block = f"\n\n--- OCR EXTRACTED TEXT (SANITIZED) ---\n{ocr_masked_text}"
-            if masked_messages and masked_messages[-1]["role"] == "user":
-                last_content = masked_messages[-1]["content"]
-                if isinstance(last_content, str):
-                    masked_messages[-1]["content"] += ocr_block
-                elif isinstance(last_content, list):
-                    last_content.append({"type": "text", "text": ocr_block})
-            else:
-                masked_messages.append({"role": "user", "content": f"Extract invoice:{ocr_block}"})
-
+    effective_model = resolved_model or settings.vllm_model_name
     raw_llm_response = ""
     max_tokens_clamped = min(request_data.max_tokens or MAX_OUTPUT_TOKENS_CEILING, MAX_OUTPUT_TOKENS_CEILING)
     client = getattr(http_request.app.state, "http_client", None) or httpx.AsyncClient(
@@ -251,7 +299,7 @@ async def chat_completions(
 
     try:
         vllm_payload = {
-            "model": resolved_model or settings.vllm_model_name,
+            "model": effective_model,
             "messages": masked_messages,
             "temperature": request_data.temperature,
             "max_tokens": max_tokens_clamped,
@@ -260,6 +308,16 @@ async def chat_completions(
             f"{settings.vllm_base_url}/chat/completions",
             json=vllm_payload,
         )
+        if resp.status_code == 404 and effective_model != settings.vllm_model_name:
+            logger.warning(
+                f"vLLM returned 404 for adapter '{effective_model}'; falling back to base model '{settings.vllm_model_name}'."
+            )
+            effective_model = settings.vllm_model_name
+            vllm_payload = {**vllm_payload, "model": effective_model}
+            resp = await client.post(
+                f"{settings.vllm_base_url}/chat/completions",
+                json=vllm_payload,
+            )
         if resp.status_code == 200:
             vllm_data = resp.json()
             raw_llm_response = vllm_data["choices"][0]["message"]["content"]
@@ -285,25 +343,24 @@ async def chat_completions(
         schema_class=target_schema,
     )
 
-    formats: dict[str, Any] = {}
+    masked_formats: dict[str, Any] = {
+        "text_summary": raw_llm_response,
+        "markdown_report": raw_llm_response,
+    }
     if masked_user_prompt or ocr_masked_text:
-        formats["masked_prompt"] = masked_user_prompt or f"[OCR Masked]\n{ocr_masked_text}"
+        masked_formats["masked_prompt"] = masked_user_prompt or f"[OCR Masked]\n{ocr_masked_text}"
     if parsed_json and isinstance(parsed_json, dict) and not parsed_json.get("error"):
-        formats["structured_data"] = parsed_json
-
+        masked_formats["structured_data"] = parsed_json
     if redacted_image_preview:
-        formats["redacted_image_base64"] = redacted_image_preview
-
-    unmasked_text = presidio_engine.unmask_text(raw_llm_response, pii_mapping)
-    formats["text_summary"] = unmasked_text
-    formats["markdown_report"] = unmasked_text
+        masked_formats["redacted_image_base64"] = redacted_image_preview
 
     if target_schema and not is_valid and validation_errors:
-        formats["validation_errors"] = validation_errors
+        masked_formats["validation_errors"] = validation_errors
         response_status = "validation_warning"
     else:
         response_status = "success"
 
+    formats = _unmask_formats(masked_formats, pii_mapping)
     execution_time_ms = (time.time() - start_time) * 1000
 
     response_payload = {
@@ -315,33 +372,33 @@ async def chat_completions(
             "cached_hit": False,
             "json_auto_repaired": was_repaired,
             "schema_validated": is_valid,
-            "model_id": resolved_model,
+            "model_id": effective_model,
         },
         "formats": formats,
     }
 
+    audit_prompt = masked_user_prompt or (f"[OCR Masked]\n{ocr_masked_text}" if ocr_masked_text else "")
     background_tasks.add_task(
         neon_audit_logger.log_request,
         request_id=request_id,
         client_ip=client_ip,
-        masked_prompt=raw_prompt,
-        model_id=resolved_model,
-        response_formats=formats,
+        masked_prompt=audit_prompt,
+        model_id=effective_model,
+        response_formats=_audit_formats(masked_formats),
         pii_count=total_pii_count,
         cached_hit=False,
         execution_time_ms=execution_time_ms,
         status_code=200,
     )
 
-    if not raw_image_b64:
+    if can_use_cache:
         # ponytail: cache invariant masked representation to prevent cross-session PII leakage
-        cacheable_payload = copy.deepcopy(response_payload)
-        if "formats" in cacheable_payload:
-            if "text_summary" in cacheable_payload["formats"]:
-                cacheable_payload["formats"]["text_summary"] = raw_llm_response
-            if "markdown_report" in cacheable_payload["formats"]:
-                cacheable_payload["formats"]["markdown_report"] = raw_llm_response
-        background_tasks.add_task(semantic_cache.set, prompt=active_user_prompt, payload=cacheable_payload)
+        background_tasks.add_task(
+            semantic_cache.set,
+            prompt=masked_user_prompt,
+            payload={**response_payload, "formats": masked_formats},
+            scope_key=cache_scope,
+        )
 
     return response_payload
 
