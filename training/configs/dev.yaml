@@ -61,5 +61,5 @@ intent_routing:
     - "techcombank"
     - "mbbank"
   regex_patterns:
-    - "\\b\\d{1,3}(?:[.,]\\d{3})*\\s*(?:vnd|đ|dong|nghìn|triệu|k)\\b"
+    - "\\b\\d{1,3}(?:[.,]\\d{3})*\\s*(?:vnd|vnđ|đ|dong|đồng|nghìn|triệu)\\b"
     - "(?i)\\b(?:stk|tk|số thẻ)[:\\s]*\\d{8,19}\\b"

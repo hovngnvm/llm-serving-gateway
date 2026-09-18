@@ -7,12 +7,12 @@
   "train_sample_count": 11,
   "val_sample_count": 1,
   "pii_audit_counts": {
-    "CITIZEN_ID": 10,
-    "CREDIT_CARD": 16,
     "BANK_ACCOUNT": 2,
-    "PHONE_NUMBER": 8,
-    "EMAIL": 2,
-    "TAX_ID": 16
+    "CITIZEN_ID": 6,
+    "CREDIT_CARD": 6,
+    "PHONE_NUMBER": 4,
+    "EMAIL": 1,
+    "TAX_ID": 2
   },
   "artifacts": {
     "train_file": "training/data/processed/train.jsonl",

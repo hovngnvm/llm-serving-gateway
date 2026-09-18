@@ -1,7 +1,7 @@
 {
   "status": "success",
-  "execution_mode": "local_deterministic_eval",
-  "evaluation_duration_seconds": 4.275,
+  "execution_mode": "offline_schema_check_only",
+  "evaluation_duration_seconds": 4.504,
   "val_sample_count": 1,
   "evaluated_metrics": [
     "json_validity_rate",
@@ -11,18 +11,24 @@
   "benchmark_results": {
     "base_zero_shot": {
       "description": "Base Model Zero-Shot Prompting",
-      "json_validity_rate": 0.0,
-      "schema_compliance_rate": 0.0,
-      "field_level_accuracy": 0.0,
-      "avg_latency_ms": 110.0
+      "status": "skipped_vllm_offline",
+      "json_validity_rate": null,
+      "schema_compliance_rate": null,
+      "field_level_accuracy": null,
+      "avg_latency_ms": null
     },
     "lora_adapter": {
       "description": "Fine-Tuned LoRA Domain Adapter",
-      "json_validity_rate": 100.0,
-      "schema_compliance_rate": 100.0,
-      "field_level_accuracy": 100.0,
-      "avg_latency_ms": 75.0
+      "status": "skipped_vllm_offline",
+      "json_validity_rate": null,
+      "schema_compliance_rate": null,
+      "field_level_accuracy": null,
+      "avg_latency_ms": null
+    },
+    "dataset_contract_check": {
+      "ground_truth_valid_json_rate": 100.0,
+      "sample_count": 1
     }
   },
-  "summary_conclusion": "Evaluation Complete: LoRA achieved 100.0% JSON validity vs 0.0% Base Zero-Shot. Average Latency: 75.0ms."
+  "summary_conclusion": "Offline Schema Check Only: vLLM server unreachable; validated 1/1 ground-truth JSON records (100.0%). Live inference metrics skipped."
 }
