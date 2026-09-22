@@ -28,24 +28,24 @@ The gateway redacts 17 Decree 13 personal data entity types across text and mult
 ```
 Raw Client Payload: "Chuyen 5.000.000 VND tu CCCD 079198001234 STK 19034567890123 cho 0901234567" + Receipt Image
   │
-  ├─► Presidio PII Engine: Right-to-left span mutation replaces values with tokens:
+  ├─► Presidio PII Engine (shared request-scoped counters across turns and attachments):
   │   - CCCD -> <CITIZEN_ID_1>
-  │   - STK  -> <CREDIT_CARD_1>
+  │   - STK  -> <BANK_ACCOUNT_1>
   │   - SĐT  -> <PHONE_NUMBER_1>
-  ├─► Tesseract OCR: Draws filled bounding boxes over detected sensitive zones on the receipt image
+  ├─► Tesseract OCR (before guardrails/router): Masks extracted OCR text (<OCR_*>) and draws blackout boxes; strips raw image_url before text-only vLLM
   │
   ▼  Prompt Shield
-Evaluates prompt injection heuristics (DAN mode, system prompt leak patterns)
+Evaluates text and masked OCR text for prompt injection heuristics (DAN mode, system prompt leak patterns)
   │
   ▼  Redis Stack HNSW Semantic Cache (Cosine similarity threshold = 0.95)
   ├─► Cache Hit: Rehydrates response with current request token mappings in < 5ms
-  └─► Cache Miss: Routes to vLLM (Base model or financial_adapter LoRA)
+  └─► Cache Miss: Routes to vLLM (Base model or financial_adapter LoRA; HTTP 404 falls back to base model while keeping schema check)
   │
   ▼  Pydantic Validator & json-repair
 Verifies arithmetic balance (subtotal + tax == total), recovers JSON syntax errors
   │
   ▼  Dynamic Unmasking & Delivery
-Returns clean response to client, dispatches async SSL/TLS audit log to Neon PostgreSQL
+Returns clean response to client; dispatches async SSL/TLS audit log (masked_prompt, pre-unmask formats, [REDACTED_IMAGE_OMITTED]) to Neon PostgreSQL
 ```
 
 ## Architecture and tech stack
@@ -90,9 +90,9 @@ flowchart TD
     %% Flow lines
     web_ui -->|HTTP POST| auth_guard
     ext_app -->|HTTP POST| auth_guard
-    auth_guard --> pii_engine
-    pii_engine --> ocr_engine
-    ocr_engine --> prompt_shield
+    auth_guard --> ocr_engine
+    ocr_engine --> pii_engine
+    pii_engine --> prompt_shield
 
     prompt_shield -->|Sanitized Active Turn| redis_hnsw
     redis_hnsw -.->|Cache Miss Fallback| l1_cache
@@ -101,7 +101,7 @@ flowchart TD
 
     redis_hnsw -->|Cache Miss| intent_router
     manifest_reg -.->|Auto-Register| intent_router
-    intent_router -->|Route to Base or LoRA| vllm_host
+    intent_router -->|"Route Base or LoRA (404 Fallback)"| vllm_host
     vllm_host --> qwen_base
     vllm_host --> lora_adapter
 
@@ -135,7 +135,7 @@ flowchart TD
 - Output validation: ![JSON Repair](https://img.shields.io/badge/json--repair-0.25-blue?style=flat) + ![Pydantic](https://img.shields.io/badge/Pydantic-Schema%20Contract-E92063?style=flat)
 - Audit storage: ![Neon Postgres](https://img.shields.io/badge/Neon%20Postgres-Serverless%20Cloud-00E599?style=flat&logo=postgresql&logoColor=white)
 - Observability: ![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?style=flat&logo=prometheus&logoColor=white) + ![RedisInsight](https://img.shields.io/badge/RedisInsight-Dashboard-DC382D?style=flat&logo=redis&logoColor=white)
-- Tests: ![pytest](https://img.shields.io/badge/pytest-35%20tests%20passing-0A9EDC?style=flat&logo=pytest&logoColor=white)
+- Tests: ![pytest](https://img.shields.io/badge/pytest-40%20tests%20passing-0A9EDC?style=flat&logo=pytest&logoColor=white)
 - Containers: ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&logo=docker&logoColor=white)
 
 ## Intent routing and LoRA adapter selection
@@ -144,11 +144,11 @@ The gateway routes user queries to the base model or specialized LoRA adapters u
 
 | Target domain | Sample query | Routing mechanism | Target model / adapter | Strategy |
 | :--- | :--- | :--- | :--- | :--- |
-| Financial extraction | *"Chuyển 5.000.000 VND từ CCCD 079123456789 số thẻ 4111222233334444 cho số điện thoại 0901234567"* | Keyword matching (`chuyển tiền`, `stk`, `ngân hàng`) + regex | `financial_adapter` | Routes to QLoRA adapter; validates `FinancialTransactionSchema` and line-item math |
-| Invoice / receipt OCR | Base64 invoice image payload with extracted text: *"Cộng tiền hàng: 100.000 đ, Thuế GTGT: 10.000 đ, Tổng cộng: 110.000 đ"* | Multimodal detector (`image_url`) + keyword analyzer | `financial_adapter` | Applies OCR blackout redaction, injects masked OCR text into prompt, checks math balance |
+| Financial extraction | *"Chuyển 5.000.000 VND từ CCCD 079123456789 số thẻ 4111222233334444 cho số điện thoại 0901234567"* | Keyword matching (`chuyển tiền`, `stk`, `ngân hàng`) + regex | `financial_adapter` (fallback to `Qwen/Qwen2.5-0.5B-Instruct`) | Routes to QLoRA adapter (automatically falls back to base model on vLLM HTTP 404); validates `FinancialTransactionSchema` and line-item math |
+| Invoice / receipt OCR | Base64 invoice image payload with extracted text: *"Cộng tiền hàng: 100.000 đ, Thuế GTGT: 10.000 đ, Tổng cộng: 110.000 đ"* | Multimodal detector (`image_url`) + masked OCR text keyword analyzer | `financial_adapter` (fallback to `Qwen/Qwen2.5-0.5B-Instruct`) | Runs OCR blackout redaction before guardrails and routing, strips raw `image_url` for text-only vLLM, injects masked OCR text, checks math balance |
 | General assistance | *"Giải thích nguyên lý hoạt động của cơ chế PagedAttention trong vLLM"* | Default fallback route | `Qwen/Qwen2.5-0.5B-Instruct` | Invokes base foundation model directly |
 | Explicit model override | Request body containing `"model": "financial_adapter"` | Request model parameter override | `financial_adapter` | Uses caller-specified model instead of automatic detection |
-| Dynamic MLOps discovery | New adapter in `artifacts/runs/**/manifest.json` | Directory scan (`auto_discover_from_artifacts`) | Discovered adapter name | Registers routing keywords and adapter paths on boot |
+| Dynamic MLOps discovery | New adapter in `artifacts/runs/**/manifest.json` | Directory scan (`auto_discover_from_artifacts`) | Discovered adapter name | Merges discovered keywords and regex rules into existing adapters while keeping higher priority; currency patterns exclude bare `k` so terms like `4K` stay on base model |
 
 ## Decree 13/2023/NĐ-CP compliance and security architecture
 
@@ -158,36 +158,36 @@ The gateway redacts 17 Vietnamese personally identifiable information (PII) enti
 
 | Category | Entity code | Legal definition (Decree 13/2023/NĐ-CP) | Pattern and detection scope | Redaction token |
 | :--- | :--- | :--- | :--- | :--- |
-| Sensitive Personal Data | `GPS_LOCATION` | Điều 2 Khoản 4: Thông tin vị trí địa lý cá nhân | Geographic latitude/longitude coordinates | `[GPS_LOCATION_x]` |
-| Sensitive Personal Data | `CREDIT_CARD` | Điều 2 Khoản 4: Dữ liệu tài khoản tài chính, số thẻ tín dụng | 13-19 digit credit card numbers (Visa, Mastercard, JCB) | `[CREDIT_CARD_x]` |
-| Sensitive Personal Data | `BANK_ACCOUNT` | Điều 2 Khoản 4: Dữ liệu tài khoản ngân hàng STK | 8-16 digit account numbers preceded by `stk`, `số tk` | `[BANK_ACCOUNT_x]` |
-| Sensitive Personal Data | `CVV_CVC` | Điều 2 Khoản 4: Mã bảo mật thẻ thanh toán | 3-4 digit CVV/CVC codes | `[CVV_CVC_x]` |
-| Sensitive Personal Data | `OTP_PIN` | Điều 2 Khoản 4: Mã xác thực giao dịch, mã PIN | 4-8 digit OTP/PIN security codes | `[OTP_PIN_x]` |
-| Sensitive Personal Data | `MEDICAL_RECORD_ID` | Điều 2 Khoản 4: Dữ liệu y tế và hồ sơ bệnh án | Medical record and health IDs (`ba`, `hsba`) | `[MEDICAL_RECORD_ID_x]` |
-| Basic Personal Data | `CITIZEN_ID` | Điều 2 Khoản 3: Số định danh cá nhân, CCCD / CMND | 12-digit CCCD or 9-digit CMND numbers | `[CITIZEN_ID_x]` |
-| Basic Personal Data | `PASSPORT_VN` | Điều 2 Khoản 3: Số hộ chiếu Việt Nam | Vietnamese passport format (`B`, `C`, `D`, `K` + 7 digits) | `[PASSPORT_VN_x]` |
-| Basic Personal Data | `DRIVER_LICENSE` | Điều 2 Khoản 3: Giấy phép lái xe GPLX | 12-digit national driver's license numbers | `[DRIVER_LICENSE_x]` |
-| Basic Personal Data | `TAX_ID` | Điều 2 Khoản 3: Mã số thuế MST cá nhân hoặc doanh nghiệp | 10-digit or 13-digit tax identification numbers | `[TAX_ID_x]` |
-| Basic Personal Data | `SOCIAL_SECURITY_ID`| Điều 2 Khoản 3: Mã số bảo hiểm xã hội BHXH | 10-digit national social security numbers | `[SOCIAL_SECURITY_ID_x]` |
-| Basic Personal Data | `HEALTH_INSURANCE_ID`| Điều 2 Khoản 3: Mã thẻ bảo hiểm y tế BHYT | 15-character national health insurance codes | `[HEALTH_INSURANCE_ID_x]` |
-| Basic Personal Data | `LICENSE_PLATE` | Điều 2 Khoản 3: Biển số xe cơ giới | Vietnamese automotive and motorcycle license plates | `[LICENSE_PLATE_x]` |
-| Basic Personal Data | `PHONE_NUMBER` | Điều 2 Khoản 3: Số điện thoại di động | Vietnamese telecommunication prefixes (`03`, `05`, `07`, `08`, `09`, `+84`) | `[PHONE_NUMBER_x]` |
-| Basic Personal Data | `EMAIL` | Điều 2 Khoản 3: Địa chỉ thư điện tử | Standard RFC-compliant email address format | `[EMAIL_x]` |
-| Basic Personal Data | `IP_ADDRESS` | Điều 2 Khoản 3: Địa chỉ giao thức mạng IPv4 | Dotted-quad IPv4 network addresses | `[IP_ADDRESS_x]` |
-| Basic Personal Data | `MAC_ADDRESS` | Điều 2 Khoản 3: Địa chỉ phần cứng thiết bị mạng | Colon/hyphen-separated 6-byte hexadecimal MAC addresses | `[MAC_ADDRESS_x]` |
+| Sensitive Personal Data | `GPS_LOCATION` | Điều 2 Khoản 4: Thông tin vị trí địa lý cá nhân | Geographic latitude/longitude coordinates | `<GPS_LOCATION_x>` |
+| Sensitive Personal Data | `CREDIT_CARD` | Điều 2 Khoản 4: Dữ liệu tài khoản tài chính, số thẻ tín dụng | 13-19 digit credit card numbers (Visa, Mastercard, JCB) | `<CREDIT_CARD_x>` |
+| Sensitive Personal Data | `BANK_ACCOUNT` | Điều 2 Khoản 4: Dữ liệu tài khoản ngân hàng STK | 8-16 digit account numbers preceded by `stk`, `số tk` | `<BANK_ACCOUNT_x>` |
+| Sensitive Personal Data | `CVV_CVC` | Điều 2 Khoản 4: Mã bảo mật thẻ thanh toán | 3-4 digit CVV/CVC codes | `<CVV_CVC_x>` |
+| Sensitive Personal Data | `OTP_PIN` | Điều 2 Khoản 4: Mã xác thực giao dịch, mã PIN | 4-8 digit OTP/PIN security codes | `<OTP_PIN_x>` |
+| Sensitive Personal Data | `MEDICAL_RECORD_ID` | Điều 2 Khoản 4: Dữ liệu y tế và hồ sơ bệnh án | Medical record and health IDs (`ba:`, `mã ba`, `hsba`, `bệnh án`, `hồ sơ y tế`) | `<MEDICAL_RECORD_ID_x>` |
+| Basic Personal Data | `CITIZEN_ID` | Điều 2 Khoản 3: Số định danh cá nhân, CCCD / CMND | 12-digit CCCD or 9-digit CMND numbers (excludes currency amounts such as `100000000 VND` and `+84` phone numbers) | `<CITIZEN_ID_x>` |
+| Basic Personal Data | `PASSPORT_VN` | Điều 2 Khoản 3: Số hộ chiếu Việt Nam | Vietnamese passport format (`B`, `C`, `D`, `K` + 7 digits) | `<PASSPORT_VN_x>` |
+| Basic Personal Data | `DRIVER_LICENSE` | Điều 2 Khoản 3: Giấy phép lái xe GPLX | 12-digit national driver's license numbers | `<DRIVER_LICENSE_x>` |
+| Basic Personal Data | `TAX_ID` | Điều 2 Khoản 3: Mã số thuế MST cá nhân hoặc doanh nghiệp | 10-digit or 13-digit tax identification numbers | `<TAX_ID_x>` |
+| Basic Personal Data | `SOCIAL_SECURITY_ID`| Điều 2 Khoản 3: Mã số bảo hiểm xã hội BHXH | 10-digit national social security numbers | `<SOCIAL_SECURITY_ID_x>` |
+| Basic Personal Data | `HEALTH_INSURANCE_ID`| Điều 2 Khoản 3: Mã thẻ bảo hiểm y tế BHYT | 15-character national health insurance codes | `<HEALTH_INSURANCE_ID_x>` |
+| Basic Personal Data | `LICENSE_PLATE` | Điều 2 Khoản 3: Biển số xe cơ giới | Vietnamese automotive and motorcycle license plates | `<LICENSE_PLATE_x>` |
+| Basic Personal Data | `PHONE_NUMBER` | Điều 2 Khoản 3: Số điện thoại di động và cố định | Vietnamese mobile prefixes (`03`, `05`, `07`, `08`, `09`, `+84`) and 10-11 digit landlines (`02x`, `+842x`) | `<PHONE_NUMBER_x>` |
+| Basic Personal Data | `EMAIL` | Điều 2 Khoản 3: Địa chỉ thư điện tử | Standard RFC-compliant email address format | `<EMAIL_x>` |
+| Basic Personal Data | `IP_ADDRESS` | Điều 2 Khoản 3: Địa chỉ giao thức mạng IPv4 | Dotted-quad IPv4 network addresses | `<IP_ADDRESS_x>` |
+| Basic Personal Data | `MAC_ADDRESS` | Điều 2 Khoản 3: Địa chỉ phần cứng thiết bị mạng | Colon/hyphen-separated 6-byte hexadecimal MAC addresses | `<MAC_ADDRESS_x>` |
 
 ### 2. Right-to-left span offset replacement
 
 Direct substring replacement (`text.replace(match, token)`) corrupts text when matches overlap or appear inside longer identifiers. The redaction engine uses span offsets sorted by priority and position:
 
 1. Scan text for all 17 patterns and record `(start_index, end_index, entity_code, matched_text)` spans.
-2. Sort spans by priority (sensitive data before basic data) and match length to drop conflicting overlaps.
+2. Sort spans by priority (keyword-anchored entities such as `BANK_ACCOUNT`, `DRIVER_LICENSE`, `TAX_ID`, `SOCIAL_SECURITY_ID`, `HEALTH_INSURANCE_ID`, and `MEDICAL_RECORD_ID` outrank bare numeric patterns like `CREDIT_CARD` and `CITIZEN_ID`; sensitive categories outrank basic categories) and match length to drop conflicting overlaps.
 3. Replace text from highest offset to lowest, preserving earlier character positions in the string.
-4. Store replacement pairs in a request-scoped dictionary (`{"[CITIZEN_ID_1]": "079123456789"}`) so `unmask_text` can restore original values in summaries after inference.
+4. Share one request-scoped `entity_counters` dictionary across all conversation turns and OCR attachments in the same request (`{"<CITIZEN_ID_1>": "079123456789", "<CITIZEN_ID_2>": "..."}`) so multi-turn entities do not collide on `_1` and `unmask_text` restores every value accurately.
 
 ### 3. Multimodal image redaction
 
-For base64 images such as invoices or banking slips, Tesseract OCR extracts bounding boxes for detected text. When a bounding box matches a PII pattern, Pillow draws a solid rectangle over the pixels for UI display. The extracted text is masked and added to the prompt context with isolated tokens such as `[OCR_CITIZEN_ID_1]`.
+For base64 images such as invoices or banking slips, Tesseract OCR runs before `GuardrailsEngine` and `IntentRouter`, stripping raw `image_url` entries before forwarding to text-only vLLM. OCR lines are scanned against all 17 Decree 13 `self.entities` patterns (plus receipt-specific labels), falling back to `lang="eng"` if Vietnamese tessdata is unavailable. Pillow blacks out matched bounding boxes and exports `data:image/png;base64,`, while masked OCR text (sharing `entity_counters`, e.g., `<OCR_CITIZEN_ID_1>`) feeds both guardrails and intent routing. If OCR fails, the engine fails closed and returns an empty image payload.
 
 ### 4. Prompt injection and DLP guardrails
 
@@ -195,7 +195,7 @@ The gateway inspects incoming prompts and rejects injection patterns like `ignor
 
 ### 5. Cache tenant isolation and negation handling
 
-Cache entries store masked placeholder tokens such as `[BANK_ACCOUNT_1]`. When a cache hit occurs, the gateway replaces placeholders with the active request's values, preventing cross-user data leakage. To prevent semantic cache collisions between opposing intents (such as *Tôi muốn chuyển tiền* and *Tôi không muốn chuyển tiền*), the cache uses normalized unigram and bigram hashing with stopword weighting.
+Cache lookups hash `masked_user_prompt` scoped by `(resolved_model, system_prompt_hash)` (bypassing multimodal and multi-turn requests) and store masked placeholders such as `<BANK_ACCOUNT_1>`. Before accepting a cache hit, the engine verifies matching negation terms (accented and unaccented Vietnamese plus English) and numeric literals to prevent collisions between opposing intents (*Tôi muốn chuyển tiền* vs. *Tôi không muốn chuyển tiền*) or changed amounts. On hit, nested `structured_data` and text fields are recursively unmasked with active session values; the L1 memory cache enforces per-entry `expires_at` TTL, and Redis connection or index errors trigger a clean client/index reset.
 
 ## Core API contracts and schemas
 
@@ -253,6 +253,8 @@ Model outputs are validated against `FinancialTransactionSchema`:
 
 ```python
 class FinancialTransactionSchema(BaseModel):
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
     transaction_type: str | None = Field(default="TRANSACTION")
     amount: float | None = Field(default=None, ge=0.0)
     currency: Literal["VND", "USD", "EUR", "JPY", ""] | None = "VND"
@@ -261,12 +263,12 @@ class FinancialTransactionSchema(BaseModel):
     receiver_name: str | None = None
     receiver_account: str | None = None
     subtotal: float | None = Field(default=None, ge=0.0)
-    tax: float | None = Field(default=None, ge=0.0)
-    total: float | None = Field(default=None, ge=0.0)
+    tax: float | None = Field(default=None, ge=0.0, validation_alias=AliasChoices("tax", "tax_amount"))
+    total: float | None = Field(default=None, ge=0.0, validation_alias=AliasChoices("total", "total_amount"))
 
     @model_validator(mode="after")
     def verify_math_balance(self) -> "FinancialTransactionSchema":
-        """Verifies arithmetic consistency: subtotal + tax == total."""
+        """Check that subtotal plus tax equals total when all three are present."""
         if self.subtotal is not None and self.tax is not None and self.total is not None:
             expected = round(self.subtotal + self.tax, 2)
             if abs(expected - round(self.total, 2)) > 0.01:
@@ -276,7 +278,7 @@ class FinancialTransactionSchema(BaseModel):
         return self
 ```
 
-When the model outputs malformed JSON (such as unclosed braces or trailing commas), `json-repair` parses and fixes the structure before validation.
+When the model outputs malformed or truncated JSON (such as missing closing braces after `{` or `[`, or trailing commas), `extract_json_string()` captures from the opening bracket to the end of the string so `json-repair` can fix the structure before schema validation.
 
 ### 3. Neon PostgreSQL audit schema (`audit_logs`)
 
@@ -287,9 +289,9 @@ Requests are logged asynchronously to PostgreSQL using `asyncpg` background task
 | `id` | `SERIAL PRIMARY KEY` | No | Auto-incrementing audit log identifier |
 | `request_id` | `VARCHAR(64)` | No | Indexed unique identifier for tracing (`idx_audit_request_id`) |
 | `client_ip` | `VARCHAR(64)` | Yes | Originating client IP address |
-| `masked_prompt` | `TEXT` | Yes | PII-sanitized prompt payload |
+| `masked_prompt` | `TEXT` | Yes | Sanitized `masked_user_prompt` or `[OCR Masked]` text |
 | `model_id` | `VARCHAR(128)` | Yes | Active model or adapter ID resolved by the router |
-| `response_formats` | `JSONB` | Yes | Sanitized structured and textual response payload |
+| `response_formats` | `JSONB` | Yes | Pre-unmask sanitized structured and textual response payload (`[REDACTED_IMAGE_OMITTED]` for base64 images) |
 | `pii_count` | `INT` | No | Number of PII entities detected and redacted |
 | `cached_hit` | `BOOLEAN` | No | Cache hit flag (`TRUE` = served from Redis HNSW) |
 | `execution_time_ms`| `FLOAT` | No | End-to-end gateway execution latency in milliseconds |
@@ -305,13 +307,13 @@ The repository includes an offline three-stage pipeline for preparing and evalua
 ```
 
 ### 1. Dataset validation (`training/src/dataset_validator.py`)
-The dataset validator checks record schemas (`instruction`, `input`, `output`), deduplicates records by MD5 hash, flags PII tokens, and generates train and validation splits.
+The dataset validator checks record schemas (`instruction`, `input`, `output`), deduplicates records by SHA-256 hash, masks Decree 13 PII in training and validation strings via `presidio_engine` (preserving numeric JSON fields), requires at least 2 valid samples, and generates train and validation splits.
 
 ### 2. QLoRA training (`training/src/train_engine.py`)
-The training engine fine-tunes 4-bit QLoRA adapters using `peft` and `bitsandbytes`, saving outputs to `artifacts/runs/<run_id>/adapter/`. The `--dry-run` flag tests token budgets and VRAM estimates before running.
+A contract-verification training scaffold that validates hyperparameters, estimates token budgets and VRAM via `--dry-run`, and writes stub adapter artifacts plus metadata to `artifacts/runs/<run_id>/adapter/` for pipeline and manifest testing without a GPU, structured to swap in real 4-bit QLoRA PEFT training weights.
 
 ### 3. Evaluation and manifest publishing (`training/src/eval_engine.py`)
-The evaluation engine checks JSON parse rate, schema adherence, and key accuracy, then writes an MLOps `manifest.json` contract for the gateway to discover on boot.
+When evaluating live against vLLM, the engine supplies the same `system` prompt to both base and LoRA models and tolerates null `usage` fields; in offline mode (`offline_schema_check_only`), it checks JSON parse rate, schema adherence, and key accuracy while setting live inference metrics to `null`, then writes `manifest.json` for gateway discovery.
 
 ## Request flow
 
@@ -319,12 +321,12 @@ The evaluation engine checks JSON parse rate, schema adherence, and key accuracy
 [Client / UI Request] ──► [Decree 13 PII Redaction] ──► [Prompt Guardrails] ──► [HNSW Semantic Cache] ──► [LoRA Intent Router] ──► [vLLM Serving Host] ──► [Pydantic Validation & Auto-Repair] ──► [Neon Audit & Metrics]
 ```
 
-1. Authenticate the request via `X-API-Key`, extract text from image attachments with Tesseract OCR, mask all 17 Decree 13 PII entity types, and record replacement tokens.
-2. Validate sanitized text against prompt injection patterns using `GuardrailsEngine`.
-3. Hash the sanitized prompt into a 128-dimensional vector and query Redis Stack. On a cache hit, unmask tokens with current session values and return the response in under 5ms.
-4. On a cache miss, route the query to the base model or a domain LoRA adapter based on matched keywords, regex rules, or explicit model parameters.
-5. Send the masked prompt to the vLLM engine. Model completions pass through DLP leakage defense, syntax repair via `json-repair`, and Pydantic arithmetic validation. Unmask entities in the final text summary.
-6. Dispatch background tasks to record sanitized audit logs in Neon PostgreSQL and update Prometheus metrics.
+1. Authenticate the request via `X-API-Key`, extract and redact text from image attachments with Tesseract OCR before guardrails and routing, mask all 17 Decree 13 PII entity types using shared request-scoped counters across turns and attachments, strip raw `image_url` parts before forwarding to text-only vLLM, and store replacement tokens.
+2. Validate sanitized text (including masked OCR text) against prompt injection patterns using `GuardrailsEngine`.
+3. For single-turn text-only requests, hash `masked_user_prompt` scoped by `(resolved_model, system_prompt_hash)` into a 128-dimensional vector and query Redis Stack (with negation and numeric-literal guards). On a cache hit, recursively unmask text and `structured_data` with active session values and return the response in under 5ms.
+4. On a cache miss, route the query (and masked OCR text) to the base model or a domain LoRA adapter based on matched keywords, regex rules, or explicit model parameters; on vLLM HTTP 404, automatically fall back to `Qwen/Qwen2.5-0.5B-Instruct` while retaining `FinancialTransactionSchema` validation.
+5. Send the masked prompt to the vLLM engine. Model completions pass through DLP leakage defense, syntax repair via `json-repair`, and Pydantic arithmetic validation, reusing `masked_formats` for both semantic cache storage and pre-unmask audit logging while performing nested unmasking only for the final client response.
+6. Dispatch background tasks to record sanitized `masked_prompt` and pre-unmask `response_formats` (with `[REDACTED_IMAGE_OMITTED]` for base64 images) in Neon PostgreSQL and update Prometheus metrics.
 
 ## Project structure
 
@@ -384,13 +386,11 @@ llm-serving-gateway/
 │           ├── logger.py              # Training pipeline logger
 │           └── paths.py               # Centralized path & artifact directory resolver
 │
-├── tests/                             # Test suite (pytest)
+├── tests/                             # Test suite (40 pytest tests)
 │   ├── test_decree13_pii_engine.py    # Decree 13 entity masking, unmasking & collision tests
 │   ├── test_foundation_model_pipeline.py # 3-Stage adaptation pipeline & manifest contract tests
 │   ├── test_gateway_core_engines.py   # Guardrails, DLP leakage, negation similarity & schema tests
 │   ├── test_gateway_e2e_pipeline.py   # End-to-end auth, OCR, cross-session cache & multi-turn tests
-│   ├── test_infrastructure_config.py  # Docker compose, env example & requirements tests
-│   ├── test_model_routing_live.py     # Intent router logic & live routing tests
 │   └── test_telemetry_observability.py # Health, Prometheus metrics & Neon audit schema tests
 │
 ├── artifacts/                         # Generated model runs & manifest contracts (local)
@@ -446,10 +446,11 @@ pip install -r requirements.txt
 
 ### 3. Run automated tests
 
-Verify core security engines, HNSW caching, Pydantic math balance, and E2E routes:
+Verify core security engines, HNSW caching, Pydantic math balance, and E2E routes (40 tests total, matching `.github/workflows/ci.yml` on Python 3.12):
 
 ```bash
-pytest -v
+pytest tests/test_decree13_pii_engine.py tests/test_gateway_core_engines.py tests/test_gateway_e2e_pipeline.py tests/test_telemetry_observability.py -v
+pytest tests/test_foundation_model_pipeline.py -v
 ```
 
 ### 4. Launch infrastructure services
